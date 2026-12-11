@@ -59,8 +59,10 @@ export const useGameSocket = () => {
       });
     });
 
-    socket.on('answer_count_updated', (data: { answerCount: number }) => {
-      useGameStore.setState({ answerCount: data.answerCount });
+    socket.on('answer_count_updated', (data: { answerCount: number; questionIndex: number }) => {
+      const state = useGameStore.getState();
+      if (state.phase === 'question' && state.currentQuestion?.questionIndex === data.questionIndex)
+        useGameStore.setState({ answerCount: Math.max(state.answerCount, data.answerCount) });
     });
 
     //Game loop: question ends, show results then auto-transition to leaderboard
@@ -89,15 +91,11 @@ export const useGameSocket = () => {
       useGameStore.setState({
         phase: 'game_over',
         finalLeaderboard: data.finalLeaderboard,
+        myScore: data.finalLeaderboard.find(entry => entry.playerId === useGameStore.getState().myPlayerId)?.score ?? 0,
       });
     });
 
     //Host confirmation — clear stale player list from any previous session
-    socket.on('joined_as_host', (data: { totalPlayers: number }) => {
-      useGameStore.setState({ totalPlayers: data.totalPlayers, phase: 'lobby', players: [] });
-    });
-
-    //Error
     socket.on('error', (message: string) => {
       console.error('[Socket Error]', message);
     });
@@ -107,30 +105,13 @@ export const useGameSocket = () => {
     // If activeQuestion is present, they reconnected mid-question —
     // render the live question immediately so they don't see a blank screen.
     socket.on('reconciled', (data: ReconciliationPayload) => {
-      const update: Record<string, unknown> = {
-        myScore: data.score,
-      };
-
-      if (data.activeQuestion) {
-        // Mid-question reconnect: restore the question UI with remaining time
-        update.phase = 'question';
-        update.currentQuestion = {
-          questionIndex: data.currentQuestionIndex,
-          questionText: data.activeQuestion.questionText,
-          options: data.activeQuestion.options,
-          timeLimitSeconds: 0, // not needed — we use tDeadline for the timer
-          points: data.activeQuestion.points,
-          tDeadline: data.activeQuestion.tDeadline,
-        };
-        update.tDeadline = data.activeQuestion.tDeadline;
-        update.myAnswer = null;
-        update.isLocked = false;
-      } else {
-        // Reconnected between questions — just restore score, keep current phase
-        update.phase = 'lobby';
-      }
-
-      useGameStore.setState(update);
+      useGameStore.setState({
+        phase: data.phase, players: data.players, totalPlayers: data.players.length,
+        currentQuestion: data.question, tDeadline: data.question?.tDeadline ?? 0,
+        myAnswer: data.myAnswer, isLocked: data.myAnswer !== null, myScore: data.myScore,
+        answerCount: data.answerCount, correctOptionIndex: data.correctOptionIndex,
+        leaderboard: data.leaderboard, finalLeaderboard: data.phase === 'game_over' ? data.leaderboard : [],
+      });
     });
 
     //Cleanup: remove all listeners when the page unmounts
@@ -142,7 +123,6 @@ export const useGameSocket = () => {
       socket.off('answer_count_updated');
       socket.off('question_end');
       socket.off('game_over');
-      socket.off('joined_as_host');
       socket.off('error');
       socket.off('reconciled');
     };

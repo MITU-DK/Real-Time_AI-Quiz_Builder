@@ -24,6 +24,7 @@ export interface PlayerLeftPayload {
 }
 // Server → all clients: a question is now active
 export interface QuestionStartPayload {
+  playerCount: number;
   questionIndex: number;
   questionText: string;
   options: string[];               // 4 answer strings (correct one is NOT flagged)
@@ -44,24 +45,19 @@ export interface SyncTimeResponsePayload {
   t2: number; // server timestamp just before sending the reply (ms)
 }
 // Server → host only: confirmed they have joined the room
-export interface JoinedAsHostPayload {
-  pin: string;
-  totalPlayers: number; // players already in the lobby at the time of host join
-}
+
 
 
 // Server → reconnecting player: their current game state snapshot
 export interface ReconciliationPayload {
-  currentQuestionIndex: number;
-  playerId: number;
-  score: number;
-  // Present only if a question is currently active (player reconnected mid-question)
-  activeQuestion?: {
-    questionText: string;
-    options: string[];
-    tDeadline: number;   // absolute UTC ms when this question closes
-    points: number;      // max points for this question
-  };
+  phase: 'lobby' | 'countdown' | 'question' | 'results' | 'game_over';
+  players: { playerId: number; nickname: string }[];
+  question: QuestionStartPayload | null;
+  myAnswer: number | null;
+  myScore: number;
+  answerCount: number;
+  correctOptionIndex: number | null;
+  leaderboard: LeaderboardEntry[];
 }
 
 // ─── Phase 4: Game Loop Payloads 
@@ -124,10 +120,9 @@ export interface ServerToClientEvents {
   error: (message: string) => void;
 
   // Phase 4 — game loop
-  joined_as_host: (data: JoinedAsHostPayload) => void;
   show_countdown: (data: { tDeadline: number }) => void; // absolute UTC ms when countdown ends
   sync_time_response: (data: SyncTimeResponsePayload) => void;
-  answer_count_updated: (data: { answerCount: number }) => void;
+  answer_count_updated: (data: { answerCount: number; questionIndex: number }) => void;
   question_start: (data: QuestionStartPayload) => void;
   question_end: (data: QuestionEndPayload) => void;
   game_over: (data: GameOverPayload) => void;
@@ -141,3 +136,6 @@ export interface SocketData {
   playerSession?: { sessionId: number; pin: string; playerId: number };
   host?: { userId: number; pin: string; expiresAt: number };
 }
+
+export type GameNamespace = import('socket.io').Namespace<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
+export type GameSocket = import('socket.io').Socket<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;

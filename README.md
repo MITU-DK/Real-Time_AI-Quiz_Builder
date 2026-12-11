@@ -32,10 +32,10 @@ QuizArena is a **Kahoot-style real-time multiplayer quiz platform** with an AI-f
 - ⚡ **Real-Time Multiplayer** — Full bidirectional WebSocket game loop via Socket.IO. All connected clients transition between game phases (lobby → countdown → question → results → leaderboard) simultaneously.
 - ⏱️ **NTP-Style Clock Synchronization** — Server performs a 3-way NTP handshake with each client on join to calculate network latency and clock offset. The server sends an absolute UTC deadline (`tDeadline`) so every player's visible timer is perfectly synchronized, regardless of their network conditions.
 - 🏆 **Score Decay Algorithm** — Points awarded use the formula `Score = ⌊(1 − R_time / (2 × Q_timer)) × P_max⌋`, rewarding faster correct answers with more points (max score → half score over the question window). All scoring is calculated server-side — the client's timer is purely visual.
-- 🛡️ **Server-Side Anti-Cheat** — Answer submissions are validated against a server-managed UTC deadline stored in Redis. Any answer arriving after `tDeadline` is silently rejected, making client-side timer manipulation impossible.
-- 🔄 **Graceful Reconnection** — A `reconnect` socket event allows a player who dropped their connection mid-game to rejoin the active room and have their score and position fully restored from Redis.
-- 📊 **Live Answer Counter** — The host sees a real-time `[X / Y answered]` badge during every question, powered by a Redis `HINCRBY` counter broadcast over WebSockets.
-- 🏁 **Early Question Termination** — The question ends immediately the moment the last player submits, without waiting for the countdown to expire.
+- 🛡️ **Server-Side Anti-Cheat** — Answer submissions are validated against a server-managed UTC deadline stored in PostgreSQL. Any answer arriving after `tDeadline` is silently rejected, making client-side timer manipulation impossible.
+- 🔄 **Graceful Reconnection** — A credentialed `rejoin_room` socket event allows a player who dropped their connection mid-game to rejoin the active room and have their score and position restored from PostgreSQL.
+- 📊 **Live Answer Counter** — The host sees a real-time `[X / Y answered]` badge during every question, derived from accepted database responses broadcast over WebSockets.
+- 🏁 **Early Question Termination** — The question ends immediately the moment the last registered player submits, without waiting for the countdown to expire.
 - 📜 **Historical Results** — A dedicated REST endpoint (`GET /api/game/:pin/results`) lets hosts look up the final leaderboard of any past game long after the WebSocket session has ended.
 - 🔒 **JWT Authentication** — Stateless token-based auth for all host actions (create quiz, host game, view results).
 
@@ -48,15 +48,11 @@ QuizArena is a **Kahoot-style real-time multiplayer quiz platform** with an AI-f
 The most deliberate architectural decision in this project is the **dual-database model**:
 
 - **PostgreSQL (System of Record):** All persistent data lives here — users, quiz templates, game session records, and per-player response logs for post-game analysis.
-- **Redis (Real-Time Performance Engine):** All live game state lives here as transient data. Redis is used for:
-  - `session:{pin}:state` — Hash storing current question index, `t_start`, `t_deadline`, and answer count.
-  - `session:{pin}:leaderboard` — A Sorted Set (ZSET) for the live leaderboard. `ZINCRBY` updates are **O(log N)** and atomically thread-safe, making scores update in microseconds even under heavy load.
-  - `room:{pin}:presence` — A Set of connected `playerIds` for presence tracking and early termination logic.
-  - All game data is purged from Redis via `cleanupGame()` on session end to prevent memory leaks.
+- **Redis:** Tracks online players and socket membership. Round timing, accepted answers and final standings live in PostgreSQL.
 
 ### The Background Game Scheduler
 
-A 100ms polling loop runs independently of any client connection. It reads the `game_updates` sorted set in Redis (which stores game PINs keyed by their question deadline timestamp). When a deadline is crossed, `endQuestion()` fires automatically — this means the game loop is **decoupled from the host's socket connection**. The game continues and scores are calculated correctly even if the host closes their browser mid-question.
+Each session stores its phase and next deadline. The scheduler checks due sessions every 100 ms and resumes outstanding transitions after a server restart. Closing a round and publishing its final scores use the same database transaction.
 
 ### Socket Event Flow
 
@@ -64,12 +60,11 @@ A 100ms polling loop runs independently of any client connection. It reads the `
 HOST                    SERVER                    PLAYERS
   |                       |                          |
   |-- join_as_host ------->|                          |
-  |<- joined_as_host ------|                          |
+  |<- reconciled ------|                          |
   |                       |<-------- join_room -------|
   |<- player_joined (broadcast)                       |
   |                       |                          |
-  |-- trigger_countdown -->|-- show_countdown ------->|
-  |-- start_game --------->|                          |
+  |-- start_game --------->|-- show_countdown ------->|
   |                       |-- question_start -------->|
   |<- question_start ------|                          |
   |                       |<-------- submit_answer ---|
@@ -77,7 +72,6 @@ HOST                    SERVER                    PLAYERS
   |                       |                          |
   |     [scheduler fires on tDeadline]               |
   |<- question_end (broadcast) --------------------->|
-  |<- leaderboard_update (broadcast) --------------->|
   |<- game_over (broadcast) ------------------------>|
 ```
 
@@ -94,7 +88,7 @@ HOST                    SERVER                    PLAYERS
 | **Backend** | Node.js + Express + TypeScript | Non-blocking I/O, ideal for high-concurrency socket handling |
 | **WebSockets** | Socket.IO (server) | Manages rooms, namespaces, and broadcasting with Redis adapter support |
 | **Primary DB** | PostgreSQL + `node-postgres` | Relational storage for users, quizzes, sessions, and response analytics |
-| **Cache / Game State** | Redis + `ioredis` | In-memory sorted sets and hashes for sub-millisecond leaderboard updates |
+| **Cache / Game State** | Redis + `ioredis` | Online presence and socket membership |
 | **AI** | Groq SDK (`llama-3.3-70b-specdec`) | Hardware-accelerated LPU inference for near-instant structured JSON output |
 | **Auth** | JWT + `bcrypt` | Stateless authentication with hashed passwords |
 | **Rate Limiting** | `express-rate-limit` | 5 AI generation requests per IP per 5-minute window |
@@ -229,7 +223,7 @@ Open `http://localhost:5173` to access the app.
 In a multiplayer game, every player's device has a different clock. A naive timer that just counts down from 30 locally would allow players with slow clocks to submit answers after the server's deadline. The solution is an NTP-style handshake: the server records `t1` (when the sync request arrived) and `t2` (when it replied), the client calculates round-trip latency, and from there computes a precise `clockOffset`. The server then sends absolute UTC timestamps, and the client adjusts its local display timer accordingly.
 
 **2. Race Conditions in Concurrent Answer Submissions**
-When 50 players submit answers simultaneously, naive reads and writes to a shared counter would produce incorrect tallies. All counter updates use Redis's `HINCRBY` command, which is **atomically thread-safe** — no locking needed, no race condition possible.
+Each accepted answer has a unique participant/question key. A shared database lock lets players submit concurrently while ensuring the closing transaction sees every accepted answer before ranking players.
 
 **3. Host Dropout Resilience**
 The entire question timer and game advancement logic runs server-side in a background scheduler, not inside the host's socket connection handler. If the host closes their browser mid-game, the timer fires, scores are computed, and all players advance to the results screen automatically.

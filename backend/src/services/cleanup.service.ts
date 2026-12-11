@@ -21,8 +21,7 @@ export const cleanupGame = async (pin: string, playerIds: number[]): Promise<voi
     ...playerIds.map((id) => `player:${id}:meta`),
   ];
 
-  // DEL accepts multiple keys in a single round-trip
-  await redis.del(...keysToDelete);
+  await Promise.all([redis.del(...keysToDelete), redis.zrem('game_updates', pin)]);
 
   console.log(`[Cleanup] Purged ${keysToDelete.length} Redis keys for room ${pin}.`);
 };

@@ -1,72 +1,39 @@
-import { Namespace } from 'socket.io';
-import { redis } from '../config/redis';
-import { ServerToClientEvents, ClientToServerEvents, SocketData } from '../types';
+import pool from '../db/pool';
+import { GameNamespace, LeaderboardEntry } from '../types';
 import { endQuestion } from '../socket/handlers/endQuestion';
+import { advanceToQuestion } from '../socket/handlers/advanceToQuestion';
+import { cleanupGame } from './cleanup.service';
 
-type GameNamespace = Namespace<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
-
-// How often the scheduler checks for expired questions (ms).
-// 100ms is low-overhead but still responsive — worst case a question
-// closes 100ms after its deadline, which is imperceptible to players.
-const POLL_INTERVAL_MS = 100;
-
-// startScheduler
-//
-// Starts a lightweight setInterval loop that fires every 100ms.
-// On each tick it asks Redis: "Are there any rooms whose deadline has passed?"
-//
-// We use a Redis Sorted Set called `game_updates`:
-//   - score  = T_deadline (absolute ms timestamp)
-//   - member = pin (the room's game PIN)
-//
-// ZRANGEBYSCORE game_updates -inf {now} returns all rooms whose deadline
-// is in the past. For each one, we:
-//   1. Remove it from the set (so it doesn't fire again)
-//   2. Call endQuestion(pin) to close the question and broadcast results
-//
-// This design means the server never has one timer per room running in memory.
-// A single global interval handles ALL active game rooms simultaneously.
-
-export const startScheduler = (namespace: GameNamespace): void => {
-
-  setInterval(async () => {
-
+export async function runDueTransitions(namespace: GameNamespace) {
+  const due = await pool.query(
+    'SELECT id, pin, phase, current_question_index FROM game_sessions WHERE due_at <= NOW() ORDER BY due_at LIMIT 100'
+  );
+  await Promise.all(due.rows.map(async ({ id, pin, phase, current_question_index: index }) => {
     try {
-
-      const now = Date.now();
-
-      // Give me all rooms whose deadline <= now
-      const expiredRooms = await redis.zrangebyscore('game_updates', '-inf', now);
-
-      if (expiredRooms.length === 0) return; // nothing to do this tick
-
-      for (const pin of expiredRooms) {
-
-        // Atomically remove from the scheduled set FIRST.
-        // This prevents a race condition where two ticks both try to end
-        // the same question (ZREM returns 1 if we won the race, 0 if not).
-        const removed = await redis.zrem('game_updates', pin);
-
-        if (removed === 0) {
-          // Another tick already processed this room — skip it.
-          continue;
-        }
-
-        console.log(`[Scheduler] Deadline expired for room ${pin}. Ending question.`);
-
-        // End the question ,broadcast the leaderboard and advance to the next question (or game_over).
-        // We do NOT await here in the loop — each room processes concurrently.
-        endQuestion(namespace, pin).catch((err) => {
-          console.error(`[Scheduler] Error ending question for pin ${pin}:`, err);
-        });
-
+      if (phase === 'question') {
+        await endQuestion(namespace, pin, id, index);
+      } else if (phase === 'final') {
+        const scores = await pool.query<LeaderboardEntry>(
+          'SELECT id AS "playerId", nickname, score FROM participants WHERE session_id = $1 ORDER BY final_rank', [id]
+        );
+        // Delivery is replayable after a crash. Clients replace their final standings.
+        namespace.to(pin).emit('game_over', { finalLeaderboard: scores.rows });
+        await cleanupGame(pin, scores.rows.map(row => row.playerId));
+        await pool.query("UPDATE game_sessions SET due_at = NULL WHERE id = $1 AND phase = 'final'", [id]);
+      } else {
+        await advanceToQuestion(namespace, pin, id, index);
       }
-
-    } catch (err) {
-      console.error('[Scheduler] Poll tick error:', err);
+    } catch (error) {
+      console.error('[Scheduler] Could not advance session', id, error);
     }
+  }));
+}
 
-  }, POLL_INTERVAL_MS);
-
-  console.log(`✅ [Scheduler] Background game loop started. Polling every ${POLL_INTERVAL_MS}ms.`);
-};
+export function startScheduler(namespace: GameNamespace) {
+  async function tick() {
+    try { await runDueTransitions(namespace); }
+    catch (error) { console.error('[Scheduler] Deadline lookup failed:', error); }
+    finally { setTimeout(tick, 100); }
+  }
+  void tick();
+}

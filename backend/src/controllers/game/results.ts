@@ -5,7 +5,7 @@ import { GameResultsResponse, GameResultEntry } from '../../types';
 // GET /api/game/:pin/results
 //
 // Returns the final leaderboard for a finished game.
-// Requires a valid JWT (host or any authenticated user).
+// Requires a valid JWT belonging to the session owner.
 //
 // Response shape: GameResultsResponse
 //   { pin, status, players: [{ playerId, nickname, score, finalRank }] }
@@ -16,7 +16,7 @@ export const getGameResults = async (req: Request, res: Response): Promise<void>
   try {
 
     // 1. Look up the game session by PIN
-    const sessionResult = await pool.query(`SELECT id, status FROM game_sessions WHERE pin = $1 LIMIT 1`, [pin]);
+    const sessionResult = await pool.query(`SELECT id, status FROM game_sessions WHERE pin = $1 AND host_id = $2 LIMIT 1`, [pin, req.user!.userId]);
 
     if (sessionResult.rows.length === 0) {
       res.status(404).json({ error: 'Game session not found.' });

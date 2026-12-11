@@ -53,7 +53,7 @@ const HostGamePage = () => {
   }
 
   if (phase === 'question' && currentQuestion) {
-    return <QuestionView question={currentQuestion} timeRemaining={timeRemaining} answerCount={answerCount} totalPlayers={totalPlayers} />;
+    return <QuestionView question={currentQuestion} timeRemaining={timeRemaining} answerCount={answerCount} totalPlayers={currentQuestion.playerCount} />;
   }
 
   if (phase === 'results' && currentQuestion) {
