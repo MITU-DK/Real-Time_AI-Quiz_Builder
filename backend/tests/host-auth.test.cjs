@@ -108,3 +108,36 @@ test('answers require matching socket membership and live session identity', asy
   assert.equal(read.mock.callCount(), 1);
   assert.equal(query.mock.callCount(), 0);
 });
+
+test('redelivered answers project the original durable score', async (t) => {
+  const { handlers, socket, room, query } = lobby(t);
+  require('../src/socket/handlers/submitAnswer').handleSubmitAnswer({ to: () => room }, socket);
+  socket.data.playerSession = { sessionId: 1, pin, playerId: 5 };
+  const now = Date.now();
+  t.mock.method(redis, 'hgetall', async () => ({
+    session_id: '1', question_index: '0', t_start: String(now), t_deadline: String(now + 10000),
+  }));
+  let accepted;
+  query.mock.mockImplementation(async (sql, params) => {
+    if (sql.includes('SELECT q.id')) {
+      return { rows: [{ id: 42, correct_option_index: 1, points: 200, time_limit_seconds: 10 }] };
+    }
+    if (sql.includes('INSERT INTO responses')) {
+      assert.match(sql, /ON CONFLICT \(participant_id, question_id\) DO NOTHING/);
+      if (accepted) return { rows: [] };
+      accepted = { points_awarded: params[6] };
+    }
+    return { rows: [accepted] };
+  });
+  const project = t.mock.method(redis, 'eval', async () => 0);
+  project.mock.mockImplementationOnce(async () => 1);
+  redis.scard.mock.mockImplementation(async () => 2);
+  const answer = { pin, questionIndex: 0, selectedOptionIndex: 1 };
+  await handlers.submit_answer(answer);
+  await handlers.submit_answer({ ...answer, selectedOptionIndex: 0 });
+  assert.ok(accepted.points_awarded > 0);
+  assert.equal(project.mock.callCount(), 2);
+  assert.deepEqual(project.mock.calls[0].arguments, project.mock.calls[1].arguments);
+  assert.equal(project.mock.calls[1].arguments.at(-1), accepted.points_awarded);
+  assert.equal(room.emit.mock.callCount(), 1);
+});
