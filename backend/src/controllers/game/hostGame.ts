@@ -16,7 +16,7 @@ export const hostGame = async (req: Request, res: Response): Promise<void> => {
   const { quizId } = req.body;
   const hostId = req.user!.userId; // from authenticateToken middleware
 
-  if (!quizId) {
+  if (!Number.isSafeInteger(quizId) || quizId <= 0) {
     res.status(400).json({ error: 'quizId is required.' });
     return;
   }

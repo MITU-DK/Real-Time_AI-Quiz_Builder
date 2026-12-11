@@ -1,3 +1,4 @@
+import { validText, validCount, validDifficulty } from '../../schemas/quizValidation';
 import { Request, Response } from 'express';
 import { generateQuiz } from '../../services/ai.service';
 
@@ -6,21 +7,20 @@ import { generateQuiz } from '../../services/ai.service';
 // the generated quiz JSON for the host to review before saving.
 export const generateQuizController = async (req: Request, res: Response): Promise<void> => {
 
-  const { topic, difficulty, numQuestions } = req.body;
+  const { topic, difficulty, numQuestions = 5 } = req.body ?? {};
 
-  if (!topic || !difficulty) {
-    res.status(400).json({ error: 'Both topic and difficulty are required.' });
+  if (!validText(topic, 255) || !validDifficulty(difficulty) || !validCount(numQuestions)) {
+    res.status(400).json({ error: 'Use a topic of up to 255 characters, a valid difficulty and 1–20 questions.' });
     return;
   }
 
-  const count = typeof numQuestions === 'number' && numQuestions > 0 ? numQuestions : 5;
 
   try {
-    const quizData = await generateQuiz(topic, difficulty, count);
+    const quizData = await generateQuiz(topic, difficulty, numQuestions);
     res.status(201).json(quizData);
   } catch (error: any) {
     console.error('[generateQuizController] Error:', error);
-    res.status(500).json({ error: 'An error occurred while generating the quiz.' });
+    res.status(502).json({ error: 'The provider could not produce a valid quiz. Please try again.' });
   }
 
 };

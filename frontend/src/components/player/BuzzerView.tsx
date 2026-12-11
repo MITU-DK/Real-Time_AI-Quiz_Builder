@@ -10,10 +10,11 @@ import type { QuestionStartPayload } from '../../types';
 interface BuzzerViewProps {
   question: QuestionStartPayload;
   timeRemaining: number;
+  pending: boolean;
   onAnswer: (index: number) => void;
 }
 
-const BuzzerView = ({ question, timeRemaining, onAnswer }: BuzzerViewProps) => {
+const BuzzerView = ({ question, timeRemaining, pending, onAnswer }: BuzzerViewProps) => {
   const seconds = Math.ceil(timeRemaining);
   const progress = (timeRemaining / question.timeLimitSeconds) * 100;
   const isUrgent = seconds <= 5;
@@ -47,6 +48,7 @@ const BuzzerView = ({ question, timeRemaining, onAnswer }: BuzzerViewProps) => {
           {OPTION_STYLES.map((style, i) => (
             <button
               key={i}
+              disabled={pending || timeRemaining <= 0}
               onClick={() => onAnswer(i)}
               className={`${style.bg} ${style.activeBg} rounded-2xl flex items-center gap-3 text-white shadow-lg active:scale-95 transition-all p-6 cursor-pointer hover:-translate-y-1 hover:shadow-xl`}
             >
@@ -57,7 +59,7 @@ const BuzzerView = ({ question, timeRemaining, onAnswer }: BuzzerViewProps) => {
         </div>
 
         <p className="text-sm text-slate-400 mt-6">
-          Up to {question.points} pts • {question.timeLimitSeconds}s
+          {pending && 'Sending… · '}Up to {question.points} pts • {question.timeLimitSeconds}s
         </p>
       </div>
     </div>

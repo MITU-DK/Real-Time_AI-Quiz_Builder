@@ -1,33 +1,17 @@
 import { Request, Response } from "express";
 import pool from "../../db/pool";
-import { CreateQuizRequestBody, QuizRow, QuestionRow } from "../../types";
+import { validText, validQuestion, validCount, validDifficulty } from "../../schemas/quizValidation";
+import { QuizRow, QuestionRow } from "../../types";
 
 export const createQuiz = async (req: Request, res: Response): Promise<void> => {
 
-  const { title, topic, difficulty, questions } = req.body as CreateQuizRequestBody;
+  const { title, topic, difficulty, questions } = req.body ?? {};
   const hostId = req.user!.userId;
 
-  if (!title || !topic || !difficulty) {
-    res.status(400).json({ error: "title, topic, and difficulty are required." });
+  if (!validText(title, 255) || !validText(topic, 255) || !validDifficulty(difficulty) ||
+      !Array.isArray(questions) || !validCount(questions.length) || !questions.every(validQuestion)) {
+    res.status(400).json({ error: "Provide a title, topic, difficulty and 1–20 valid four-option questions." });
     return;
-  }
-
-  if (!Array.isArray(questions) || questions.length === 0) {  //check is quesstions argument, is an array or not? & length>0.
-    res.status(400).json({ error: "At least one question is required." });
-    return;
-  }
-
-  for (let i = 0; i < questions.length; i++) {
-    const q = questions[i];
-
-    if (!q.question_text || !Array.isArray(q.options) || q.options.length !== 4 ||
-      q.correct_option_index === undefined || q.correct_option_index < 0 || q.correct_option_index > 3) {
-
-      res.status(400).json({
-        error: `Question at index ${i} is invalid. Each question must have question_text, exactly 4 options, and a correct_option_index (0-3).`,
-      });
-      return;
-    }
   }
 
   const client = await pool.connect();

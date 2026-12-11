@@ -1,10 +1,11 @@
+import { presenceKey } from './presence';
 import pool from '../db/pool';
 import { redis } from '../config/redis';
 import { GameSocket } from '../types';
 
 // One statement gives the phase, question and accepted choice the same database snapshot.
 export async function restoreGame(socket: GameSocket, sessionId: number, pin: string, playerId?: number) {
-  const online = await redis.smembers(`room:${pin}:presence`);
+  const online = await redis.hkeys(presenceKey(pin));
   const result = await pool.query(
     `SELECT gs.status, gs.phase, gs.due_at, q.question_order, q.question_text, q.options,
             q.time_limit_seconds, q.points, q.correct_option_index,

@@ -1,3 +1,4 @@
+import DraftReview from '../components/host/DraftReview';
 import { useDashboard } from './useDashboard';
 
 const DashboardPage = () => {
@@ -16,7 +17,7 @@ const DashboardPage = () => {
     error,
     setError,
     user,
-    handleGenerate,
+    handleGenerate, draft, handleSave,
     handleHost,
     handleDelete,
     handleViewQuiz,
@@ -98,11 +99,13 @@ const DashboardPage = () => {
         {showGenerator && (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-lg shadow-blue-50 p-6 mb-8 animate-slide-up">
             <h3 className="text-lg font-semibold text-slate-700 font-[Outfit] mb-4">🤖 AI Quiz Generator</h3>
+            {draft ? <DraftReview draft={draft} saving={generating} onSave={handleSave} /> : <>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-600 mb-1">Topic</label>
                 <input
                   type="text"
+                  disabled={generating} maxLength={255}
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   placeholder="e.g. JavaScript Basics"
@@ -139,8 +142,8 @@ const DashboardPage = () => {
               disabled={generating || !topic.trim()}
               className="mt-4 px-6 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl transition-all shadow-lg shadow-emerald-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
-              {generating ? '🔄 Generating…' : '🚀 Generate & Save'}
-            </button>
+              {generating ? '🔄 Generating…' : 'Generate draft'}
+            </button></>}
           </div>
         )}
 

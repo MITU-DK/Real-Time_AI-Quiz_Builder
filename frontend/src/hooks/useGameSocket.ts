@@ -17,9 +17,10 @@ import type {
   ReconciliationPayload,
 } from '../types';
 
-export const useGameSocket = () => {
+export const useGameSocket = (pin: string | undefined, token?: string | null) => {
   useEffect(() => {
     const socket = getSocket();
+    let resultsTimer: ReturnType<typeof setTimeout>;
 
     //Lobby: player joined / left
     socket.on('player_joined', (data: PlayerJoinedPayload) => {
@@ -49,7 +50,7 @@ export const useGameSocket = () => {
     //Game loop: new question arrives
     socket.on('question_start', (data: QuestionStartPayload) => {
       useGameStore.setState({
-        phase: 'question',
+        phase: 'question', pending: false, error: '',
         currentQuestion: data,
         tDeadline: data.tDeadline,
         myAnswer: null,
@@ -71,14 +72,15 @@ export const useGameSocket = () => {
       const myEntry = data.leaderboard.find((e) => e.playerId === myId);
 
       useGameStore.setState({
-        phase: 'results',
+        phase: 'results', pending: false, error: '',
         correctOptionIndex: data.correctOptionIndex,
         leaderboard: data.leaderboard,
         myScore: myEntry?.score ?? useGameStore.getState().myScore,
       });
 
       // Auto-advance to leaderboard view after 3 seconds
-      setTimeout(() => {
+      clearTimeout(resultsTimer);
+      resultsTimer = setTimeout(() => {
         if (useGameStore.getState().phase === 'results') {
           useGameStore.setState({ phase: 'leaderboard' });
         }
@@ -96,8 +98,12 @@ export const useGameSocket = () => {
     });
 
     //Host confirmation — clear stale player list from any previous session
+    const offline = () => useGameStore.setState({ error: 'Connection interrupted. Reconnecting…', pending: false });
+    socket.on('disconnect', offline);
+    socket.on('connect_error', offline);
+
     socket.on('error', (message: string) => {
-      console.error('[Socket Error]', message);
+      useGameStore.setState({ error: message, pending: false });
     });
 
     // Reconciliation: player rejoined after network dropout.
@@ -106,7 +112,7 @@ export const useGameSocket = () => {
     // render the live question immediately so they don't see a blank screen.
     socket.on('reconciled', (data: ReconciliationPayload) => {
       useGameStore.setState({
-        phase: data.phase, players: data.players, totalPlayers: data.players.length,
+        phase: data.phase, pending: false, error: '', players: data.players, totalPlayers: data.players.length,
         currentQuestion: data.question, tDeadline: data.question?.tDeadline ?? 0,
         myAnswer: data.myAnswer, isLocked: data.myAnswer !== null, myScore: data.myScore,
         answerCount: data.answerCount, correctOptionIndex: data.correctOptionIndex,
@@ -116,6 +122,7 @@ export const useGameSocket = () => {
 
     //Cleanup: remove all listeners when the page unmounts
     return () => {
+      clearTimeout(resultsTimer);
       socket.off('player_joined');
       socket.off('player_left');
       socket.off('sync_time_response');
@@ -123,9 +130,11 @@ export const useGameSocket = () => {
       socket.off('answer_count_updated');
       socket.off('question_end');
       socket.off('game_over');
+      socket.off('disconnect', offline);
+      socket.off('connect_error', offline);
       socket.off('error');
       socket.off('reconciled');
     };
   },
-    []); // runs once per mount — socket listeners not re-registered on every render
+    [pin, token]);
 };

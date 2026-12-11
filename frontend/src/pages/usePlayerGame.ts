@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useGameStore } from '../store/useGameStore';
-import { connectSocket } from '../services/socket';
+import { connectSocket, disconnectSocket } from '../services/socket';
 import { useSyncTimer } from '../hooks/useSyncTimer';
 import { useGameSocket } from '../hooks/useGameSocket';
 
@@ -12,6 +12,7 @@ export const usePlayerGame = () => {
   const phase = useGameStore((s) => s.phase);
   const currentQuestion = useGameStore((s) => s.currentQuestion);
   const myAnswer = useGameStore((s) => s.myAnswer);
+  const pending = useGameStore(s => s.pending);
   const isLocked = useGameStore((s) => s.isLocked);
   const correctOptionIndex = useGameStore((s) => s.correctOptionIndex);
   const myScore = useGameStore((s) => s.myScore);
@@ -27,7 +28,7 @@ export const usePlayerGame = () => {
   const [countdown, setCountdown] = useState<number | null>(null);
 
   // Registers all socket listeners, removes them on unmount
-  useGameSocket();
+  useGameSocket(pin);
 
   const timeRemaining = useSyncTimer();
 
@@ -42,7 +43,15 @@ export const usePlayerGame = () => {
       navigate('/play', { replace: true });
       return;
     }
-    const { playerId, nickname, resumeToken } = JSON.parse(stored);
+    let identity;
+    try { identity = JSON.parse(stored); } catch { /* Invalid saved session. */ }
+    if (!Number.isSafeInteger(identity?.playerId) || typeof identity.nickname !== 'string' ||
+        typeof identity.resumeToken !== 'string' || identity.pin !== pin) {
+      sessionStorage.removeItem(`player:${pin}`);
+      navigate('/play', { replace: true });
+      return;
+    }
+    const { playerId, nickname, resumeToken } = identity;
     setMyPlayer(playerId, nickname);
 
     const socket = connectSocket();
@@ -51,6 +60,7 @@ export const usePlayerGame = () => {
     if (socket.connected) rejoin();
 
     // Listen for countdown — tDeadline comes from the backend so all phones are perfectly in sync
+    let tickTimer: ReturnType<typeof setTimeout>;
     socket.on('show_countdown', ({ tDeadline }) => {
       const tick = () => {
         const secsLeft = Math.ceil((tDeadline - Date.now()) / 1000);
@@ -58,7 +68,7 @@ export const usePlayerGame = () => {
           setCountdown(null);
         } else {
           setCountdown(secsLeft);
-          setTimeout(tick, 200); // re-check every 200ms so a lagging phone self-corrects instantly
+          tickTimer = setTimeout(tick, 200); // re-check every 200ms so a lagging phone self-corrects instantly
         }
       };
       tick(); // run once immediately so the number appears without a 200ms delay
@@ -67,13 +77,16 @@ export const usePlayerGame = () => {
     // NTP clock sync
     socket.emit('sync_time', { t0: Date.now() });
 
-    if (phase === 'idle') setPhase('lobby');
+    setPhase('lobby');
 
     return () => {
       socket.off('connect', rejoin);
       socket.off('show_countdown');
+      clearTimeout(tickTimer);
+      disconnectSocket();
+      useGameStore.getState().resetGame();
     };
-  }, [pin]);
+  }, [pin, navigate, setPin, setMyPlayer, setPhase]);
 
   const wasCorrect = myAnswer === correctOptionIndex;
   const correctOptionText =
@@ -84,7 +97,7 @@ export const usePlayerGame = () => {
     phase,
     currentQuestion,
     myAnswer,
-    isLocked,
+    isLocked, pending,
     correctOptionIndex,
     myScore,
     myNickname,

@@ -3,7 +3,7 @@ import { GameNamespace, GameSocket } from '../../types';
 import { endQuestion } from './endQuestion';
 
 export function handleSubmitAnswer(namespace: GameNamespace, socket: GameSocket) {
-  socket.on('submit_answer', async (payload) => {
+  socket.on('submit_answer', async (payload, acknowledge) => {
     const membership = socket.data.playerSession;
     if (!membership || membership.pin !== payload?.pin) {
       socket.emit('error', 'You are not registered in this game.');
@@ -32,7 +32,17 @@ export function handleSubmitAnswer(namespace: GameNamespace, socket: GameSocket)
          FROM active ON CONFLICT (participant_id, question_id) DO NOTHING RETURNING question_id`,
         [sessionId, playerId, questionIndex, selectedOptionIndex]
       );
-      if (!accepted.rowCount) return;
+      if (!accepted.rowCount) {
+        const previous = await pool.query(
+          `SELECT r.selected_option_index FROM responses r JOIN questions q ON q.id = r.question_id
+           WHERE r.session_id = $1 AND r.participant_id = $2 AND q.question_order = $3`,
+          [sessionId, playerId, questionIndex]
+        );
+        acknowledge?.({ pin, questionIndex, status: previous.rowCount ? 'duplicate' : 'closed',
+          choice: previous.rows[0]?.selected_option_index ?? null });
+        return;
+      }
+      acknowledge?.({ pin, questionIndex, status: 'accepted', choice: selectedOptionIndex });
       const counts = await pool.query(
         `SELECT (SELECT COUNT(*)::int FROM responses WHERE session_id = $1 AND question_id = $2) AS answers,
                 (SELECT COUNT(*)::int FROM participants WHERE session_id = $1) AS players`,

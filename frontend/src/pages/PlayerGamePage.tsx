@@ -18,7 +18,7 @@ const PlayerGamePage = () => {
     phase,
     currentQuestion,
     myAnswer,
-    isLocked,
+    isLocked, pending,
     myScore,
     myNickname,
     myPlayerId,
@@ -52,7 +52,7 @@ const PlayerGamePage = () => {
     if (isLocked) {
       return <LockedView myAnswer={myAnswer!} question={currentQuestion} />;
     }
-    return <BuzzerView question={currentQuestion} timeRemaining={timeRemaining} onAnswer={submitAnswer} />;
+    return <BuzzerView pending={pending} question={currentQuestion} timeRemaining={timeRemaining} onAnswer={submitAnswer} />;
   }
 
   if (phase === 'results') {

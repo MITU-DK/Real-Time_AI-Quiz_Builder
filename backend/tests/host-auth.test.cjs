@@ -18,7 +18,7 @@ function lobby(t) {
   });
   const handlers = {};
   const socket = {
-    data: {}, on: (event, fn) => { handlers[event] = fn; },
+    id: 'test-socket', data: {}, on: (event, fn) => { handlers[event] = fn; },
     join: t.mock.fn(), emit: t.mock.fn(),
   };
   const room = { emit: t.mock.fn() };
@@ -26,10 +26,10 @@ function lobby(t) {
   const query = t.mock.method(pool, 'query', async (sql) => ({
     rows: sql.includes('INSERT INTO participants') ? [{ id: 5 }] : [session],
   }));
-  for (const method of ['scard', 'sadd', 'hset', 'expire']) {
+  for (const method of ['hlen', 'hset']) {
     t.mock.method(redis, method, async () => 1);
   }
-  t.mock.method(redis, 'smembers', async () => []);
+  t.mock.method(redis, 'hkeys', async () => []);
   handleConnection(namespace, socket);
   handleStartGame(namespace, socket);
   return { handlers, socket, room, query };

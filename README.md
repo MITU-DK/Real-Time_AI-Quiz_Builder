@@ -28,7 +28,7 @@ QuizArena is a **Kahoot-style real-time multiplayer quiz platform** with an AI-f
 
 ## ✨ Key Features
 
-- 🤖 **AI Quiz Generation** — One-click generation using the Groq API (`llama-3.3-70b-specdec`) with strict JSON schema enforcement. Returns 3–10 questions with 4 options and a verified correct answer in under 3 seconds.
+- 🤖 **AI Quiz Generation** — Generate a draft with Groq, then edit the questions, options and answer key before saving. The server validates the draft and supports 1–20 questions.
 - ⚡ **Real-Time Multiplayer** — Full bidirectional WebSocket game loop via Socket.IO. All connected clients transition between game phases (lobby → countdown → question → results → leaderboard) simultaneously.
 - ⏱️ **NTP-Style Clock Synchronization** — Server performs a 3-way NTP handshake with each client on join to calculate network latency and clock offset. The server sends an absolute UTC deadline (`tDeadline`) so every player's visible timer is perfectly synchronized, regardless of their network conditions.
 - 🏆 **Score Decay Algorithm** — Points awarded use the formula `Score = ⌊(1 − R_time / (2 × Q_timer)) × P_max⌋`, rewarding faster correct answers with more points (max score → half score over the question window). All scoring is calculated server-side — the client's timer is purely visual.
@@ -89,7 +89,7 @@ HOST                    SERVER                    PLAYERS
 | **WebSockets** | Socket.IO (server) | Manages rooms, namespaces, and broadcasting with Redis adapter support |
 | **Primary DB** | PostgreSQL + `node-postgres` | Relational storage for users, quizzes, sessions, and response analytics |
 | **Cache / Game State** | Redis + `ioredis` | Online presence and socket membership |
-| **AI** | Groq SDK (`llama-3.3-70b-specdec`) | Hardware-accelerated LPU inference for near-instant structured JSON output |
+| **AI** | Groq SDK (`openai/gpt-oss-120b`) | Hardware-accelerated LPU inference for near-instant structured JSON output |
 | **Auth** | JWT + `bcrypt` | Stateless authentication with hashed passwords |
 | **Rate Limiting** | `express-rate-limit` | 5 AI generation requests per IP per 5-minute window |
 
@@ -147,57 +147,35 @@ Real-Time_AI-Quiz_Builder/
 
 ## 🚀 Running Locally
 
-### Prerequisites
-- Node.js 20+
-- PostgreSQL 14+
-- Redis 7+
-- A [Groq API Key](https://console.groq.com/)
-
-### 1. Clone and install dependencies
+Use Node.js 22.13+ (or 24), npm and Docker Compose. From the repository root:
 
 ```bash
-git clone https://github.com/your-username/Real-Time_AI-Quiz_Builder.git
-cd Real-Time_AI-Quiz_Builder
-
-cd backend && npm install
-cd ../frontend && npm install
+cd backend
+cp .env.example .env
 ```
 
-### 2. Configure environment variables
-
-**`backend/.env`**
-```env
-DATABASE_URL=postgresql://user:password@localhost:5432/quizarena
-REDIS_URL=redis://localhost:6379
-JWT_SECRET=your_super_secret_key
-GROQ_API_KEY=gsk_xxxxxxxxxxxxxxxxxxxxxxxx
-PORT=3001
-```
-
-**`frontend/.env`**
-```env
-VITE_API_URL=http://localhost:3001/api
-VITE_SOCKET_URL=http://localhost:3001
-```
-
-### 3. Set up the database
+Set a random `JWT_SECRET` (generate one with `openssl rand -hex 32`), a local database password, and your Groq API key for AI generation. Compose publishes PostgreSQL on port 5433 and Redis on 6379. For a hosted frontend set `FRONTEND_ORIGIN` to its exact origin; multiple origins can be comma-separated.
 
 ```bash
-# Run migrations (SQL files in backend/src/db/)
-psql -U your_user -d quizarena -f backend/src/db/schema.sql
+docker compose up -d --wait
+npm ci
+npm run build
+npm start
 ```
 
-### 4. Start both servers
+Startup applies pending SQL migrations. To run them as a separate release step, use `npm run db:migrate` after building. Deploy `dist/`, the package files, and production dependencies. Add future SQL migrations as numbered files in `src/db/migrations/`. For backend development, run `npm run dev` after the first migration.
+
+In a second terminal, from the repository root:
 
 ```bash
-# Terminal 1 — Backend
-cd backend && npm run dev
-
-# Terminal 2 — Frontend
-cd frontend && npm run dev
+cd frontend
+cp .env.example .env
+npm ci
+npm run dev
 ```
 
-Open `http://localhost:5173` to access the app.
+Open `http://localhost:5173`, register a host, generate a draft, review the questions, then save and host the quiz. Players join at `/play`.
+
 
 ---
 

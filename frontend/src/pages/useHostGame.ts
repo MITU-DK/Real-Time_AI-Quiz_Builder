@@ -21,9 +21,8 @@ export const useHostGame = () => {
   const setIsHost = useGameStore((s) => s.setIsHost);
   const resetGame = useGameStore((s) => s.resetGame);
 
-  useGameSocket();
-
   const token = useAuthStore((s) => s.token);
+  useGameSocket(pin, token);
   const timeRemaining = useSyncTimer();
 
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -47,6 +46,7 @@ export const useHostGame = () => {
     if (socket.connected) join();
 
     // Listen for countdown broadcast from the backend
+    let timer: ReturnType<typeof setTimeout>;
     socket.on('show_countdown', ({ tDeadline }) => {
       const tick = () => {
         const secsLeft = Math.ceil((tDeadline - Date.now()) / 1000);
@@ -54,7 +54,7 @@ export const useHostGame = () => {
           setCountdown(null);
         } else {
           setCountdown(secsLeft);
-          setTimeout(tick, 200);
+          timer = setTimeout(tick, 200);
         }
       };
       tick();
@@ -63,7 +63,9 @@ export const useHostGame = () => {
     return () => {
       socket.off('connect', join);
       socket.off('show_countdown');
+      clearTimeout(timer);
       disconnectSocket();
+      resetGame();
     };
   }, [pin, token, resetGame, setPin, setIsHost]);
 

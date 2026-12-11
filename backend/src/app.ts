@@ -1,4 +1,5 @@
-import express from "express";
+import { allowedOrigin } from "./config/origins";
+import express, { ErrorRequestHandler } from "express";
 import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
@@ -20,33 +21,13 @@ app.set('trust proxy', 1);
 // Sets secure HTTP headers (X-Content-Type-Options, etc.)
 app.use(helmet());
 
-// CORS: Allow frontend origins (all Vercel deployments, FRONTEND_ORIGIN, and localhost)
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (e.g. mobile apps, curl, server-to-server)
-      if (!origin) return callback(null, true);
-
-      const configuredOrigin = process.env.FRONTEND_ORIGIN ? process.env.FRONTEND_ORIGIN.replace(/\/$/, '') : '';
-
-      if (
-        origin.endsWith('.vercel.app') ||
-        origin.includes('localhost') ||
-        origin.includes('127.0.0.1') ||
-        (configuredOrigin && origin.startsWith(configuredOrigin))
-      ) {
-        return callback(null, true);
-      }
-
-      // Permissive fallback so user/friends on any domain are never blocked
-      return callback(null, true);
-    },
-    credentials: true,
-  })
-);
-// Body Parsing
-app.use(express.json({ limit: "10kb" })); // Reject payloads > 10kb
-app.use(express.urlencoded({ extended: true }));
+app.use((req, res, next) => {
+  if (allowedOrigin(req.headers.origin)) next();
+  else res.status(403).json({ error: 'Origin is not allowed.' });
+});
+app.use(cors({ origin: (origin, cb) => cb(null, allowedOrigin(origin)), credentials: true }));
+app.use(express.json({ limit: '256kb' }));
+app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 
 // Global Rate Limiting, 100 requests per 15 minutes per IP.
 // Prevents brute-force attacks on all API endpoints.
@@ -82,4 +63,12 @@ app.use((_req, res) => {
   res.status(404).json({ error: "Route not found." });
 });
 
+const handleError: ErrorRequestHandler = (err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status === 413 ? 413 : err.status === 400 ? 400 : 500;
+  if (status === 500) console.error('[HTTP]', err);
+  res.status(status).json({ error: status === 413 ? 'Request is too large.' :
+    status === 400 ? 'Invalid request body.' : 'Internal server error.' });
+};
+app.use(handleError);
 export default app;
