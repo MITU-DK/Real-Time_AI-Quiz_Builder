@@ -23,13 +23,13 @@ export const useHostGame = () => {
 
   useGameSocket();
 
-  const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
   const timeRemaining = useSyncTimer();
 
   const [countdown, setCountdown] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!pin || !user) return;
+    if (!pin || !token) return;
 
     // Clear all stale state from any previous game before joining a new one.
     resetGame();
@@ -39,7 +39,7 @@ export const useHostGame = () => {
 
     const socket = connectSocket();
 
-    socket.emit('join_as_host', { pin, hostId: user.id });
+    socket.emit('join_as_host', { pin, token });
     socket.emit('sync_time', { t0: Date.now() });
 
     // Listen for countdown broadcast from the backend
@@ -60,7 +60,7 @@ export const useHostGame = () => {
       socket.off('show_countdown');
       disconnectSocket();
     };
-  }, [pin, user]);
+  }, [pin, token, resetGame, setPin, setIsHost]);
 
   // Single clean line — backend owns the countdown and game start timing
   const handleStartGame = () => {

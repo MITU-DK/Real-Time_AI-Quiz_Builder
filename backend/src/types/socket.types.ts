@@ -76,7 +76,7 @@ export interface SyncTimePayload {
 // Host joining the WebSocket room (separate event from player join)
 export interface JoinAsHostPayload {
   pin: string;
-  hostId: number; // must match game_sessions.host_id in the DB
+  token: string;
 }
 
 
@@ -141,5 +141,5 @@ export interface SocketData {
   playerId: number;
   pin: string;
   nickname: string;
-  hostId?: number; // only set if the socket belongs to the quiz host
+  host?: { userId: number; pin: string; expiresAt: number };
 }
