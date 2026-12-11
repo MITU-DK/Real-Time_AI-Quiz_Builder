@@ -13,14 +13,14 @@ export const deleteQuiz = async (req: Request, res: Response): Promise<void> => 
 
   try {
     const result = await pool.query(
-      "DELETE FROM quizzes WHERE id = $1 AND host_id = $2 RETURNING id", [quizId, hostId]);
+      "UPDATE quizzes SET archived_at = NOW() WHERE archived_at IS NULL AND id = $1 AND host_id = $2 RETURNING id", [quizId, hostId]);
 
     if (result.rowCount === 0) {
       res.status(404).json({ error: "Quiz not found." });
       return;
     }
 
-    res.status(200).json({ message: "Quiz deleted successfully." });
+    res.status(200).json({ message: "Quiz archived successfully." });
   }
 
   catch (error) {

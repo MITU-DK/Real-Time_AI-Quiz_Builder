@@ -190,7 +190,7 @@ const DashboardPage = () => {
                     onClick={() => handleDelete(quiz.id)}
                     className="px-3 py-2 bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-500 text-sm rounded-xl transition cursor-pointer"
                   >
-                    🗑
+                    Archive
                   </button>
                 </div>
               </div>

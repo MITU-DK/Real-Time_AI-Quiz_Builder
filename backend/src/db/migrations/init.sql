@@ -107,3 +107,12 @@ CREATE INDEX IF NOT EXISTS idx_participants_session_id ON participants(session_i
 
 -- Fast lookup of responses per session (for batch writes)
 CREATE INDEX IF NOT EXISTS idx_responses_session_id ON responses(session_id);
+
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE game_sessions ADD COLUMN IF NOT EXISTS phase TEXT;
+ALTER TABLE game_sessions ADD COLUMN IF NOT EXISTS due_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_game_sessions_due ON game_sessions(due_at) WHERE due_at IS NOT NULL;
+
+-- Resume older, unfinished sessions at their recorded question on upgrade.
+UPDATE game_sessions SET phase = 'countdown', due_at = NOW()
+WHERE status = 'in_progress' AND phase IS NULL;

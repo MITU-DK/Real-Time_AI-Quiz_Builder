@@ -39,8 +39,12 @@ export const useHostGame = () => {
 
     const socket = connectSocket();
 
-    socket.emit('join_as_host', { pin, token });
-    socket.emit('sync_time', { t0: Date.now() });
+    const join = () => {
+      socket.emit('join_as_host', { pin, token });
+      socket.emit('sync_time', { t0: Date.now() });
+    };
+    socket.on('connect', join);
+    if (socket.connected) join();
 
     // Listen for countdown broadcast from the backend
     socket.on('show_countdown', ({ tDeadline }) => {
@@ -57,6 +61,7 @@ export const useHostGame = () => {
     });
 
     return () => {
+      socket.off('connect', join);
       socket.off('show_countdown');
       disconnectSocket();
     };

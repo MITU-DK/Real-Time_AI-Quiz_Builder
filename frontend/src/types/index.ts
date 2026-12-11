@@ -13,6 +13,7 @@ export interface PlayerLeftPayload {
 }
 
 export interface QuestionStartPayload {
+  playerCount: number;
   questionIndex: number;
   questionText: string;
   options: string[];
@@ -43,22 +44,17 @@ export interface SyncTimeResponsePayload {
   t2: number;
 }
 
-export interface JoinedAsHostPayload {
-  pin: string;
-  totalPlayers: number;
-}
+
 
 export interface ReconciliationPayload {
-  currentQuestionIndex: number;
-  playerId: number;
-  score: number;
-  // Present only if player reconnected while a question was actively running
-  activeQuestion?: {
-    questionText: string;
-    options: string[];
-    tDeadline: number;  // absolute UTC ms when the question closes
-    points: number;
-  };
+  phase: 'lobby' | 'countdown' | 'question' | 'results' | 'game_over';
+  players: { playerId: number; nickname: string }[];
+  question: QuestionStartPayload | null;
+  myAnswer: number | null;
+  myScore: number;
+  answerCount: number;
+  correctOptionIndex: number | null;
+  leaderboard: LeaderboardEntry[];
 }
 
 //  REST API Types 

@@ -14,7 +14,7 @@ export const getQuizById = async (req: Request, res: Response): Promise<void> =>
 
   try {
     const quizResult = await pool.query<QuizRow>(
-      "SELECT * FROM quizzes WHERE id = $1 AND host_id = $2", [quizId, hostId]);
+      "SELECT * FROM quizzes WHERE id = $1 AND host_id = $2 AND archived_at IS NULL", [quizId, hostId]);
 
     if (quizResult.rowCount === 0) {
       res.status(404).json({ error: "Quiz not found." });

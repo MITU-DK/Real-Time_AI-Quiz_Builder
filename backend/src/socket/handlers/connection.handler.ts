@@ -1,3 +1,4 @@
+import { restoreGame } from '../../services/gameSnapshot';
 import { randomBytes, createHash } from 'node:crypto';
 import { Namespace, Socket } from 'socket.io';
 import { redis } from '../../config/redis';
@@ -38,11 +39,12 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
       const tokenHash = createHash('sha256').update(resumeToken).digest('hex');
       const participantResult = await pool.query(
         `INSERT INTO participants (session_id, nickname, score, resume_token_hash)
-         VALUES ($1, $2, 0, $3) ON CONFLICT DO NOTHING RETURNING id`, [session.id, nickname, tokenHash]
+         SELECT id, $2, 0, $3 FROM game_sessions WHERE id = $1 AND status = 'lobby_waiting'
+         FOR SHARE ON CONFLICT DO NOTHING RETURNING id`, [session.id, nickname, tokenHash]
       );
 
       if (participantResult.rows.length === 0) { //participant already exist.
-        socket.emit('error', 'Nickname already taken in this session. Please choose another.');
+        socket.emit('error', 'The lobby has closed or that nickname is already taken.');
         return;
       }
 
@@ -134,13 +136,7 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
       // 3. Join the Socket.IO room (same room key as players, different role)
       socket.join(pin);
 
-      // 4. Get current player count so host dashboard can render the lobby
-      const totalPlayers = await redis.scard(`room:${pin}:presence`);
-
-      // 5. Confirm to the host they are in
-      socket.emit('joined_as_host', { pin, totalPlayers });
-
-      console.log(`[Socket] Host (id:${hostId}) joined room ${pin}. Players in lobby: ${totalPlayers}`);
+      await restoreGame(socket, session.id, pin);
 
     } catch (err) {
       console.error('[Socket] join_as_host error:', err);

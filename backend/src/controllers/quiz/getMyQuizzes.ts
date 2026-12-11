@@ -8,7 +8,7 @@ export const getMyQuizzes = async (req: Request, res: Response): Promise<void> =
 
   try {
     const result = await pool.query<QuizRow>(
-      "SELECT * FROM quizzes WHERE host_id = $1 ORDER BY created_at DESC", [hostId]);
+      "SELECT * FROM quizzes WHERE host_id = $1 AND archived_at IS NULL ORDER BY created_at DESC", [hostId]);
 
     res.status(200).json({ quizzes: result.rows });
   }
