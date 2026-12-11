@@ -1,7 +1,8 @@
+import { roomAdmission } from '../roomAdmission';
 import { restoreGame } from '../../services/gameSnapshot';
 import { createHash } from 'node:crypto';
 import { Namespace, Socket } from 'socket.io';
-import { redis } from '../../config/redis';
+import { enterRoom } from '../../services/presence';
 import pool from '../../db/pool';
 import { ServerToClientEvents, ClientToServerEvents, SocketData } from '../../types';
 
@@ -12,7 +13,7 @@ export const handleReconnect = (namespace: GameNamespace, socket: GameSocket) =>
 
   //EVENT: rejoin_room 
   // Fired by the client after a network dropout when Socket.IO re-establishes the connection.
-  socket.on('rejoin_room', async (payload) => {
+  socket.on('rejoin_room', roomAdmission(socket, 'player', async (payload) => {
     if (typeof payload?.resumeToken !== 'string' || !/^[a-f0-9]{64}$/.test(payload.resumeToken)) {
       socket.emit('error', 'A valid player credential is required to rejoin.');
       return;
@@ -40,26 +41,7 @@ export const handleReconnect = (namespace: GameNamespace, socket: GameSocket) =>
         return;
       }
 
-      //reconnect usually creates a new socket.
-      // 3. Update the socket-to-player mapping and re-add to presence set
-      const [added] = await Promise.all([
-        redis.sadd(`room:${pin}:presence`, playerId.toString()), // Put them back in the room
-        redis.hset(`socket:${socket.id}`, {
-          playerId: playerId.toString(), pin, nickname,
-        }),
-        redis.expire(`socket:${socket.id}`, 86400),
-      ]);
-
-      // 4. Re-join the Socket.IO room
-      socket.join(pin);
-
-      // Update socket data
-      socket.data.playerSession = { sessionId: session_id, pin, playerId };
-
-      if (added) {
-        const totalPlayers = await redis.scard(`room:${pin}:presence`);
-        namespace.to(pin).emit('player_joined', { playerId, nickname, totalPlayers });
-      }
+      await enterRoom(namespace, socket, { sessionId: session_id, pin, playerId }, nickname);
       await restoreGame(socket, session_id, pin, playerId);
 
       console.log(`[Socket] Player "${nickname}" (id:${playerId}) successfully reconciled into room ${pin}`);
@@ -69,6 +51,6 @@ export const handleReconnect = (namespace: GameNamespace, socket: GameSocket) =>
       console.error('[Socket] rejoin_room error:', err);
       socket.emit('error', 'An internal error occurred during reconnection.');
     }
-  });
+  }));
 };
 

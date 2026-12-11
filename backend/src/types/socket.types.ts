@@ -5,6 +5,7 @@
 
 // Player joins the lobby by entering a PIN and nickname
 export interface JoinRoomPayload {
+  resumeToken?: string;
   pin: string;
   nickname: string;
 }
@@ -107,7 +108,7 @@ export interface ClientToServerEvents {
   join_as_host: (payload: JoinAsHostPayload) => void;   // host enters the socket room
   sync_time: (payload: SyncTimePayload) => void;     // NTP clock handshake
   start_game: (payload: { pin: string }) => void;     // host requests the game to start (backend owns the countdown)
-  submit_answer: (payload: SubmitAnswerPayload) => void; // player submits their choice
+  submit_answer: (payload: SubmitAnswerPayload, acknowledge?: (receipt: AnswerReceipt) => void) => void; // player submits their choice
 }
 
 // Events the SERVER sends TO clients
@@ -133,9 +134,17 @@ export interface ServerToClientEvents {
 // Set during join_room (player) or join_as_host (host).
 
 export interface SocketData {
+  nickname?: string;
   playerSession?: { sessionId: number; pin: string; playerId: number };
   host?: { userId: number; pin: string; expiresAt: number };
 }
 
 export type GameNamespace = import('socket.io').Namespace<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
 export type GameSocket = import('socket.io').Socket<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
+
+export interface AnswerReceipt {
+  pin: string;
+  questionIndex: number;
+  status: 'accepted' | 'duplicate' | 'closed';
+  choice: number | null;
+}

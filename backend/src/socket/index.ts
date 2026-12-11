@@ -1,3 +1,5 @@
+import { allowedOrigin } from '../config/origins';
+import { validateEvents } from './validateEvent';
 import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer } from 'socket.io';
 import { ServerToClientEvents, ClientToServerEvents, SocketData, } from '../types';
@@ -12,13 +14,15 @@ export const initSocket = (httpServer: HttpServer): SocketIOServer => {
   const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents, {}, SocketData>(httpServer, {
 
     cors: {
-      origin: true,
+      origin: (origin, callback) => callback(null, allowedOrigin(origin)),
       methods: ['GET', 'POST'],
       credentials: true,
     },
     // PERFORMANCE: Disable per-message compression.
     // Real-time quiz payloads are tiny (<500 bytes). Running deflate compression
     // on thousands of small packets adds CPU overhead and increases latency.
+    allowRequest: (req, callback) => callback(null, allowedOrigin(req.headers.origin)),
+    maxHttpBufferSize: 8192,
     perMessageDeflate: false,
     // Connection state recovery: if connection drops briefly, Socket.IO can
     // restore event history and room memberships automatically.
@@ -35,6 +39,7 @@ export const initSocket = (httpServer: HttpServer): SocketIOServer => {
     console.log(`[Socket] New connection: ${socket.id}`);
 
     // Phase 3 handlers
+    validateEvents(socket);
     handleConnection(gameNamespace, socket);  // join_room + join_as_host
     handleDisconnect(gameNamespace, socket);  // disconnect cleanup
     handleReconnect(gameNamespace, socket);   // rejoin_room reconciliation

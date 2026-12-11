@@ -1,3 +1,4 @@
+import { asyncRoute } from '../middleware/asyncRoute';
 import { Router } from 'express';
 import { authenticateToken } from '../middleware/authMiddleware';
 import { getGameResults } from '../controllers/game/results';
@@ -8,11 +9,11 @@ const router = Router();
 // POST /api/game/host
 // Accepts { "quizId": number }. Generates a PIN and creates a live game session.
 // Requires a valid JWT (must be the owner of the quiz).
-router.post('/host', authenticateToken, hostGame);
+router.post('/host', authenticateToken, asyncRoute(hostGame));
 
 // GET /api/game/:pin/results
 // Returns the final leaderboard for a completed game.
 // Requires a valid JWT.
-router.get('/:pin/results', authenticateToken, getGameResults);
+router.get('/:pin/results', authenticateToken, asyncRoute(getGameResults));
 
 export default router;

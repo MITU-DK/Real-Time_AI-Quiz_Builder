@@ -56,7 +56,8 @@ const PastResultsPage = () => {
     );
   }
 
-  const top3 = players.slice(0, 3);
+  const ranked = players.filter(player => player.finalRank !== null);
+  const top3 = ranked.slice(0, 3);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-amber-50 to-orange-50 flex flex-col items-center justify-center p-8 relative overflow-hidden">
@@ -99,13 +100,17 @@ const PastResultsPage = () => {
       </div>
 
       {/* Rest of leaderboard */}
-      {players.length > 3 && (
+      {ranked.length > 3 && (
         <div className="w-full max-w-lg space-y-2 z-10 mb-8">
-          {players.slice(3).map((entry, i) => (
+          {ranked.slice(3).map((entry, i) => (
             <LeaderboardRow key={entry.playerId} entry={entry} rank={entry.finalRank || i + 4} delay={i * 80} />
           ))}
         </div>
       )}
+
+      {players.filter(p => p.finalRank === null).map(p => (
+        <p key={p.playerId}>{p.nickname} · Unranked</p>
+      ))}
 
       {/* Back to dashboard */}
       <div className="mt-4 z-10">

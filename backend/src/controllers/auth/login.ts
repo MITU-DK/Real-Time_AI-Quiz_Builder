@@ -7,7 +7,7 @@ import { signToken } from "./utils";
 export const login = async (req: Request, res: Response): Promise<void> => {
   const { email, password } = req.body as LoginRequestBody;
 
-  if (!email || !password) {
+  if (typeof email !== "string" || !email || typeof password !== "string" || !password) {
     res.status(400).json({ error: "email and password are required." });
     return;
   }

@@ -2,12 +2,13 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getMyQuizzes, generateQuizDraft, saveQuiz, hostGame, deleteQuiz } from '../services/api';
 import { useAuthStore } from '../store/useAuthStore';
-import type { Quiz } from '../types';
+import type { Quiz, QuizDraft } from '../types';
 
 export const useDashboard = () => {
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [draft, setDraft] = useState<QuizDraft | null>(null);
   const [topic, setTopic] = useState('');
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('easy');
   const [numQuestions, setNumQuestions] = useState(5);
@@ -42,25 +43,23 @@ export const useDashboard = () => {
     setError('');
 
     try {
-      const draft = await generateQuizDraft(topic, difficulty, numQuestions);
+      setDraft(await generateQuizDraft(topic, difficulty, numQuestions));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not generate a quiz.');
+    } finally {
+      setGenerating(false);
+    }
+  };
 
-      const questions = (draft.questions || []).map((q: any) => ({
-        question_text: q.question_text,
-        options: q.options,
-        correct_option_index: q.correct_option_index,
-        time_limit_seconds: draft.time_limit_seconds || q.time_limit_seconds || 10,
-        points: draft.points || q.points || 200,
+  const handleSave = async (reviewed: QuizDraft) => {
+    setGenerating(true);
+    setError('');
+    try {
+      const questions = reviewed.questions.map(q => ({
+        ...q, time_limit_seconds: reviewed.time_limit_seconds, points: reviewed.points,
       }));
-
-      if (questions.length === 0) {
-        throw new Error("AI failed to generate any questions. Please try again.");
-      }
-      if (questions.length !== numQuestions) {
-        throw new Error(`AI generated ${questions.length} questions instead of the requested ${numQuestions}. Please try again.`);
-      }
-
-      const response = await saveQuiz(draft.quiz_title || draft.title || topic, topic, difficulty, questions);
-
+      const response = await saveQuiz(reviewed.quiz_title, topic, reviewed.quiz_difficulty, questions);
+      setDraft(null);
       setQuizzes((prev) => [response.quiz, ...prev]);
       setShowGenerator(false);
       setTopic('');
@@ -120,7 +119,7 @@ export const useDashboard = () => {
     error,
     setError,
     user,
-    handleGenerate,
+    handleGenerate, draft, handleSave,
     handleHost,
     handleDelete,
     handleViewQuiz,

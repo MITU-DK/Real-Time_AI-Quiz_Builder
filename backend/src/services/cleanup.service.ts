@@ -17,7 +17,7 @@ import { redis } from '../config/redis';
 export const cleanupGame = async (pin: string, playerIds: number[]): Promise<void> => {
 
   const keysToDelete: string[] = [
-    `session:${pin}:state`, `session:${pin}:leaderboard`, `room:${pin}:presence`, // one key per player
+    `session:${pin}:state`, `session:${pin}:leaderboard`, `room:${pin}:presence`, `room:${pin}:connections`, // one key per player
     ...playerIds.map((id) => `player:${id}:meta`),
   ];
 

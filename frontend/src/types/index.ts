@@ -125,3 +125,18 @@ export interface Player {
   playerId: number;
   nickname: string;
 }
+
+export interface AnswerReceipt {
+  pin: string;
+  questionIndex: number;
+  status: 'accepted' | 'duplicate' | 'closed';
+  choice: number | null;
+}
+
+export interface QuizDraft {
+  quiz_title: string;
+  quiz_difficulty: Quiz['difficulty'];
+  questions: Pick<QuizRow, 'question_text' | 'options' | 'correct_option_index'>[];
+  points: number;
+  time_limit_seconds: number;
+}

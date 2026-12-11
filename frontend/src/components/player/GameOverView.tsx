@@ -25,7 +25,7 @@ const GameOverView = ({ finalLeaderboard, myPlayerId, myNickname, myScore }: Gam
 
         <div className="mt-6 bg-white/80 rounded-2xl p-6 border border-slate-100 shadow-lg">
           <p className="text-sm text-slate-400">{myNickname}</p>
-          <p className="text-5xl font-bold text-slate-800 font-[Outfit] my-2">#{myRank}</p>
+          <p className="text-5xl font-bold text-slate-800 font-[Outfit] my-2">{myRank ? '#' + myRank : 'Unranked'}</p>
           <p className="text-2xl font-bold text-blue-600 font-[Outfit]">{myScore} pts</p>
         </div>
 

@@ -1,3 +1,4 @@
+import { asyncRoute } from '../middleware/asyncRoute';
 import { Router } from 'express';
 import {
   createQuiz,
@@ -15,18 +16,18 @@ const router = Router();
 router.use(authenticateToken);
 
 // POST   /api/quizzes/generate — Generate a quiz using Groq AI (rate limited)
-router.post('/generate', quizGenerationLimiter, generateQuizController);
+router.post('/generate', quizGenerationLimiter, asyncRoute(generateQuizController));
 
 // GET    /api/quizzes          — List all quizzes for the logged-in host
-router.get('/', getMyQuizzes);
+router.get('/', asyncRoute(getMyQuizzes));
 
 // POST   /api/quizzes          — Save a new quiz with questions (atomic transaction)
-router.post('/', createQuiz);
+router.post('/', asyncRoute(createQuiz));
 
 // GET    /api/quizzes/:id      — Get a specific quiz with all its questions
-router.get('/:id', getQuizById);
+router.get('/:id', asyncRoute(getQuizById));
 
 // DELETE /api/quizzes/:id      — Delete a quiz (cascades to questions)
-router.delete('/:id', deleteQuiz);
+router.delete('/:id', asyncRoute(deleteQuiz));
 
 export default router;

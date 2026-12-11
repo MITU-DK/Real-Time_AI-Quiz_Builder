@@ -1,7 +1,7 @@
 //Game Store (Zustand)
 
 import { create } from 'zustand';
-import type { GamePhase, Player, LeaderboardEntry, QuestionStartPayload, } from '../types';
+import type { AnswerReceipt, GamePhase, Player, LeaderboardEntry, QuestionStartPayload, } from '../types';
 import { getSocket } from '../services/socket';
 
 interface GameState {
@@ -22,6 +22,8 @@ interface GameState {
   //Player answer
   myAnswer: number | null; // selectedOptionIndex
   isLocked: boolean;
+  pending: boolean;
+  error: string;
   answerCount: number; // how many players have answered current question
 
   //Results
@@ -55,6 +57,8 @@ const initialState = {
   clockOffset: 0,
   myAnswer: null as number | null,
   isLocked: false,
+  pending: false,
+  error: '',
   answerCount: 0,
   correctOptionIndex: null as number | null,
   leaderboard: [] as LeaderboardEntry[],
@@ -76,22 +80,26 @@ export const useGameStore = create<GameState>((set, get) => ({
   submitAnswer: (optionIndex) => {
     const state = get();
 
-    const pin = state.pin;
-    const isLocked = state.isLocked;
-
-    if (isLocked) return;
-
+    const { pin, currentQuestion, myPlayerId } = state;
+    if (state.phase !== 'question' || !currentQuestion || state.isLocked || state.pending ||
+        Date.now() + state.clockOffset >= currentQuestion.tDeadline) return;
     const socket = getSocket();
-    const currentQ = state.currentQuestion;
-    if (!currentQ) return;
-
-    socket.emit('submit_answer', {
-      pin,
-      questionIndex: currentQ.questionIndex, selectedOptionIndex: optionIndex,
-    });
-
-    set({ myAnswer: optionIndex, isLocked: true });
-
+    if (!socket.connected) { set({ error: 'Waiting for a connection.' }); return; }
+    const { questionIndex } = currentQuestion;
+    set({ pending: true, error: '' });
+    socket.timeout(5000).emit('submit_answer', { pin, questionIndex, selectedOptionIndex: optionIndex },
+      (err: Error | null, receipt?: AnswerReceipt) => {
+        const current = get();
+        if (current.pin !== pin || current.myPlayerId !== myPlayerId || current.phase !== 'question' ||
+            current.currentQuestion?.questionIndex !== questionIndex || current.isLocked) return;
+        if (err || receipt?.pin !== pin || receipt.questionIndex !== questionIndex) {
+          set({ pending: false, error: 'Answer unconfirmed. Tap again to retry.' });
+        } else if (receipt.status === 'closed') {
+          set({ pending: false, error: 'This question has closed.' });
+        } else {
+          set({ pending: false, myAnswer: receipt.choice, isLocked: true, error: '' });
+        }
+      });
   },
 
   resetGame: () => set({ ...initialState }),

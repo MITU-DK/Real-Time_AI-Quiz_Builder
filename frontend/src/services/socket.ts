@@ -24,7 +24,6 @@ export const connectSocket = (): Socket => {
 };
 
 export const disconnectSocket = (): void => {
-  if (socket?.connected) {
-    socket.disconnect();
-  }
+  socket?.disconnect();
+  socket = null;
 };

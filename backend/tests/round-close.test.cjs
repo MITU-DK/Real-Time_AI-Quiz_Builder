@@ -65,8 +65,10 @@ test('round close settles accepted answers once and publishes final ranks atomic
 
   await writer.query('BEGIN');
   pool.query.mock.mockImplementation((...args) => writer.query(...args));
-  await submit(answer);
-  await submit({ ...answer, selectedOptionIndex: 1 });
+  const receipts = [];
+  await submit(answer, receipt => receipts.push(receipt));
+  await submit({ ...answer, selectedOptionIndex: 1 }, receipt => receipts.push(receipt));
+  assert.deepEqual(receipts.map(r => [r.status, r.choice]), [['accepted', 0], ['duplicate', 0]]);
   assert.equal(room.emit.mock.callCount(), 1);
   assert.equal(socket.emit.mock.callCount(), 0);
   assert.equal((await writer.query('SELECT * FROM responses')).rowCount, 1);
@@ -78,7 +80,7 @@ test('round close settles accepted answers once and publishes final ranks atomic
   assert.equal(standings.length, 2);
   assert.ok(standings[0].score > 0);
   socket.data.playerSession.playerId = 2;
-  await submit(answer);
+  await submit(answer, receipt => assert.equal(receipt.status, 'closed'));
   assert.equal((await db.query('SELECT * FROM responses')).rowCount, 1);
   writer.release();
   released = true;
@@ -87,7 +89,7 @@ test('round close settles accepted answers once and publishes final ranks atomic
   assert.equal((await db.query('SELECT status FROM game_sessions')).rows[0].status, 'game_finished');
 
   pool.query.mock.mockImplementation((...args) => db.query(...args));
-  t.mock.method(redis, 'smembers', async () => ['1', '2']);
+  t.mock.method(redis, 'hkeys', async () => ['1', '2']);
   const { restoreGame } = require('../src/services/gameSnapshot');
   await restoreGame(socket, 1, '123456', 1);
   assert.equal(socket.emit.mock.calls.at(-1).arguments[1].phase, 'game_over');
