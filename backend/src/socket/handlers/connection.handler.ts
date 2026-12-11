@@ -1,5 +1,6 @@
 import { Namespace, Socket } from 'socket.io';
 import { redis } from '../../config/redis';
+import { verifyHostToken } from '../../controllers/auth/utils';
 import pool from '../../db/pool';
 import { ServerToClientEvents, ClientToServerEvents, SocketData, JoinRoomPayload, } from '../../types';
 
@@ -94,7 +95,16 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
   //   - See player_joined events as players enter the lobby
   //   - Emit start_game when ready
   //   - Receive question_start / question_end / game_over alongside everyone else
-  socket.on('join_as_host', async ({ pin, hostId }) => {
+  socket.on('join_as_host', async (payload) => {
+    let claims: ReturnType<typeof verifyHostToken>;
+    try {
+      claims = verifyHostToken(payload?.token);
+    } catch {
+      socket.emit('error', 'A valid host login is required.');
+      return;
+    }
+    const { pin } = payload;
+    const hostId = claims.userId;
 
     try {
 
@@ -116,8 +126,8 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
       }
 
       // 2. Store host identity on the socket
-      //    game.handler.ts checks socket.data.hostId before allowing start_game
-      socket.data.hostId = hostId;
+      //    startGame.ts checks the host grant before allowing start_game
+      socket.data.host = { userId: hostId, pin, expiresAt: claims.exp * 1000 };
       socket.data.pin    = pin;
 
       // 3. Join the Socket.IO room (same room key as players, different role)

@@ -4,6 +4,7 @@
   "description": "Real-Time AI Quiz Builder - Backend API Server",
   "main": "dist/server.js",
   "scripts": {
+    "test": "node --require ts-node/register --test tests/*.test.cjs",
     "dev": "nodemon --exec ts-node src/server.ts",
     "build": "tsc",
     "start": "npm run db:migrate && node dist/server.js",

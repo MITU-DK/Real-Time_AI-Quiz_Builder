@@ -1,6 +1,5 @@
 import { Request, Response, NextFunction } from "express"; //Express Request,response object & Express next functions
-import jwt from "jsonwebtoken";
-import { JwtPayload } from "../types";
+import { verifyHostToken } from "../controllers/auth/utils";
 
 // JWT Authentication Middleware
 // Protects routes that require a logged-in host.
@@ -19,13 +18,7 @@ export const authenticateToken = (
   }
 
   try {
-    const secret = process.env.JWT_SECRET;
-    if (!secret) {
-      throw new Error("JWT_SECRET is not configured.");
-    }
-    const decoded = jwt.verify(token, secret) as JwtPayload;
-
-    req.user = decoded;
+    req.user = verifyHostToken(token);
 
     next(); //attaches the DECODED payload to req.user so controllers can access the logged-in userId.
 

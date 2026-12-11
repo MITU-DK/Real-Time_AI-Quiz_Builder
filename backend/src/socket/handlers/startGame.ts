@@ -21,7 +21,8 @@ export const handleStartGame = (namespace: GameNamespace, socket: GameSocket): v
     try {
 
       // 1. Verify this socket is actually the host of the session
-      if (!socket.data.hostId) {
+      const host = socket.data.host;
+      if (!host || host.pin !== pin || host.expiresAt <= Date.now()) {
         socket.emit('error', 'Only the host can start the game.');
         return;
       }
@@ -41,7 +42,7 @@ export const handleStartGame = (namespace: GameNamespace, socket: GameSocket): v
       const session = sessionResult.rows[0];
 
       // 3. Only the session's registered host can start
-      if (session.host_id !== socket.data.hostId) {
+      if (session.host_id !== host.userId) {
         socket.emit('error', 'You are not the host of this session.');
         return;
       }
