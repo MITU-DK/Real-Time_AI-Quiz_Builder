@@ -23,34 +23,16 @@ export const usePlayerJoin = () => {
 
     const socket = connectSocket();
 
-    // Clean up any existing listeners from previous failed attempts
-    socket.off('player_joined');
+    socket.off('player_registered');
     socket.off('error');
-
-    // Listen for success (player_joined) to know our playerId
-    const handlePlayerJoined = (data: any) => {
-      // Check if this is us (latest joiner matches our nickname)
-      if (data.nickname === nickname.trim()) {
-        // Remove listeners to prevent memory leaks in the game page
-        socket.off('player_joined', handlePlayerJoined);
-        socket.off('error');
-
-        setStorePin(pin.trim());
-        setMyPlayer(data.playerId, nickname.trim());
-        setPhase('lobby');
-
-        // Persist for reconnection (using sessionStorage to isolate tabs)
-        sessionStorage.setItem('player_nickname', nickname.trim());
-        sessionStorage.setItem('player_id', data.playerId.toString());
-
-        // NTP sync
-        socket.emit('sync_time', { t0: Date.now() });
-
-        navigate(`/play/${pin.trim()}`);
-      }
-    };
-
-    socket.on('player_joined', handlePlayerJoined);
+    socket.once('player_registered', (data: { playerId: number; nickname: string; pin: string; resumeToken: string }) => {
+      socket.off('error');
+      setStorePin(data.pin);
+      setMyPlayer(data.playerId, data.nickname);
+      setPhase('lobby');
+      sessionStorage.setItem(`player:${data.pin}`, JSON.stringify(data));
+      navigate(`/play/${data.pin}`);
+    });
 
     // Listen for errors
     socket.on('error', (msg: string) => {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useGameStore } from '../store/useGameStore';
 import { connectSocket } from '../services/socket';
 import { useSyncTimer } from '../hooks/useSyncTimer';
@@ -8,6 +8,7 @@ import { useGameSocket } from '../hooks/useGameSocket';
 export const usePlayerGame = () => {
   const { pin } = useParams<{ pin: string }>();
 
+  const navigate = useNavigate();
   const phase = useGameStore((s) => s.phase);
   const currentQuestion = useGameStore((s) => s.currentQuestion);
   const myAnswer = useGameStore((s) => s.myAnswer);
@@ -36,19 +37,18 @@ export const usePlayerGame = () => {
 
     setPin(pin);
 
-    // Restore player identity from sessionStorage (supports page refresh, isolates tabs)
-    const storedId = sessionStorage.getItem('player_id');
-    const storedNickname = sessionStorage.getItem('player_nickname');
-    if (storedId && storedNickname && !myPlayerId) {//It prevents the app from doing extra, useless work if it already knows who the player is!
-      setMyPlayer(parseInt(storedId, 10), storedNickname);
+    const stored = sessionStorage.getItem(`player:${pin}`);
+    if (!stored) {
+      navigate('/play', { replace: true });
+      return;
     }
+    const { playerId, nickname, resumeToken } = JSON.parse(stored);
+    setMyPlayer(playerId, nickname);
 
     const socket = connectSocket();
-
-    // Rejoin the room if we have stored credentials (handles page refresh)
-    if (storedId && storedNickname) {
-      socket.emit('rejoin_room', { playerId: parseInt(storedId, 10), pin });
-    }
+    const rejoin = () => socket.emit('rejoin_room', { playerId, pin, resumeToken });
+    socket.on('connect', rejoin);
+    if (socket.connected) rejoin();
 
     // Listen for countdown — tDeadline comes from the backend so all phones are perfectly in sync
     socket.on('show_countdown', ({ tDeadline }) => {
@@ -70,6 +70,7 @@ export const usePlayerGame = () => {
     if (phase === 'idle') setPhase('lobby');
 
     return () => {
+      socket.off('connect', rejoin);
       socket.off('show_countdown');
     };
   }, [pin]);

@@ -63,7 +63,48 @@ test('missing credentials and another signed-in host receive no host grant', asy
 test('a guest can join as a player without acquiring host privileges', async (t) => {
   const { handlers, socket, room } = lobby(t);
   await handlers.join_room({ pin, nickname: 'Guest' });
-  assert.equal(socket.data.playerId, 5);
+  assert.deepEqual(socket.data.playerSession, { sessionId: 1, pin, playerId: 5 });
   assert.equal(socket.data.host, undefined);
   assert.equal(room.emit.mock.calls[0].arguments[0], 'player_joined');
+});
+
+test('only the joining player receives the credential used for session recovery', async (t) => {
+  const { handlers, socket, room, query } = lobby(t);
+  await handlers.join_room({ pin, nickname: 'Guest' });
+  const [event, credential] = socket.emit.mock.calls[0].arguments;
+  assert.equal(event, 'player_registered');
+  const digest = require('node:crypto').createHash('sha256').update(credential.resumeToken).digest('hex');
+  assert.equal(query.mock.calls[1].arguments[1][2], digest);
+  assert.deepEqual(room.emit.mock.calls[0].arguments[1], {
+    playerId: 5, nickname: 'Guest', totalPlayers: 1,
+  });
+
+  const reconnect = require('../src/socket/handlers/reconnect.handler').handleReconnect;
+  reconnect({ to: () => room }, socket);
+  delete socket.data.playerSession;
+  query.mock.mockImplementation(async (sql, params) => {
+    assert.match(sql, /p\.resume_token_hash = \$3/);
+    const [id, gamePin, hash] = params;
+    return { rows: id === 5 && gamePin === pin && hash === digest
+      ? [{ nickname: 'Guest', score: 0, current_question_index: 0, session_id: 1, status: 'lobby_waiting' }]
+      : [] };
+  });
+  t.mock.method(redis, 'hgetall', async () => ({}));
+  await handlers.rejoin_room({ pin, playerId: 5 });
+  await handlers.rejoin_room({ ...credential, resumeToken: '0'.repeat(64) });
+  assert.equal(socket.data.playerSession, undefined);
+  await handlers.rejoin_room(credential);
+  assert.deepEqual(socket.data.playerSession, { sessionId: 1, pin, playerId: 5 });
+});
+
+test('answers require matching socket membership and live session identity', async (t) => {
+  const { handlers, socket, room, query } = lobby(t);
+  require('../src/socket/handlers/submitAnswer').handleSubmitAnswer({ to: () => room }, socket);
+  socket.data.playerSession = { sessionId: 1, pin, playerId: 5 };
+  const read = t.mock.method(redis, 'hgetall', async () => ({ session_id: '2', t_deadline: '1' }));
+  await handlers.submit_answer({ pin: '654321', questionIndex: 0, selectedOptionIndex: 0 });
+  assert.equal(read.mock.callCount(), 0);
+  await handlers.submit_answer({ pin, questionIndex: 0, selectedOptionIndex: 0 });
+  assert.equal(read.mock.callCount(), 1);
+  assert.equal(query.mock.callCount(), 0);
 });

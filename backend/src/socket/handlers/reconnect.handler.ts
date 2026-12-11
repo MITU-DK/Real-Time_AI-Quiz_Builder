@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Namespace, Socket } from 'socket.io';
 import { redis } from '../../config/redis';
 import pool from '../../db/pool';
@@ -10,14 +11,19 @@ export const handleReconnect = (namespace: GameNamespace, socket: GameSocket) =>
 
   //EVENT: rejoin_room 
   // Fired by the client after a network dropout when Socket.IO re-establishes the connection.
-  // The client supplies their stored playerId and pin from localStorage.
-  socket.on('rejoin_room', async ({ playerId, pin }) => {
+  socket.on('rejoin_room', async (payload) => {
+    if (typeof payload?.resumeToken !== 'string' || !/^[a-f0-9]{64}$/.test(payload.resumeToken)) {
+      socket.emit('error', 'A valid player credential is required to rejoin.');
+      return;
+    }
+    const { playerId, pin, resumeToken } = payload;
+    const tokenHash = createHash('sha256').update(resumeToken).digest('hex');
     try {
       // 1. Fetch player details, current question, and session status from PostgreSQL
       const participantResult = await pool.query(
         `SELECT p.id, p.nickname, p.score, gs.current_question_index, gs.status, gs.id as session_id
          FROM participants p JOIN game_sessions gs ON gs.id = p.session_id
-         WHERE p.id = $1 AND gs.pin = $2 LIMIT 1`, [playerId, pin]
+         WHERE p.id = $1 AND gs.pin = $2 AND p.resume_token_hash = $3 LIMIT 1`, [playerId, pin, tokenHash]
       );
 
       if (participantResult.rows.length === 0) {
@@ -47,9 +53,7 @@ export const handleReconnect = (namespace: GameNamespace, socket: GameSocket) =>
       socket.join(pin);
 
       // Update socket data
-      socket.data.playerId = playerId;
-      socket.data.pin = pin;
-      socket.data.nickname = nickname;
+      socket.data.playerSession = { sessionId: session_id, pin, playerId };
 
       // 5. Check if a question is currently active by reading Redis session state.
       //    If t_deadline is still in the future, the player reconnected mid-question.
