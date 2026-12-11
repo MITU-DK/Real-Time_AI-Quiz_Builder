@@ -11,6 +11,20 @@ import { endQuestion } from './endQuestion';
 type GameNamespace = Namespace<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
 
+// Apply each durable response once. The marker, score and count change together,
+// so a retry after a lost Redis reply cannot award the same points twice.
+const projectAnswer = `
+  if redis.call('HGET', KEYS[1], 'session_id') ~= ARGV[1]
+    or redis.call('HGET', KEYS[1], 'question_index') ~= ARGV[2] then
+    return 0
+  end
+  local marker = 'answered:' .. ARGV[3]
+  if redis.call('HGET', KEYS[1], marker) == ARGV[2] then return 0 end
+  redis.call('ZINCRBY', KEYS[2], ARGV[4], ARGV[3])
+  redis.call('HSET', KEYS[1], marker, ARGV[2])
+  return redis.call('HINCRBY', KEYS[1], 'answer_count', 1)
+`;
+
 export const handleSubmitAnswer = (namespace: GameNamespace, socket: GameSocket): void => {
 
   // Called by a player when they tap an answer option.
@@ -92,25 +106,28 @@ export const handleSubmitAnswer = (namespace: GameNamespace, socket: GameSocket)
         pointsAwarded = Math.max(pointsAwarded, Math.floor(pMax / 2));
       }
 
-      // 6. Atomically update the player's cumulative score in the Redis sorted set.
-      //    ZINCRBY is O(log N) and thread-safe.
-      if (pointsAwarded > 0) {
-        await redis.zincrby(`session:${pin}:leaderboard`, pointsAwarded, playerId.toString());
-      }
-
-      // 7. Write this answer to the responses table in PostgreSQL for post-game analysis
-      await pool.query(
+      // The unique response is the durable scoring decision, including on retry.
+      const inserted = await pool.query<{ points_awarded: number }>(
         `INSERT INTO responses
            (session_id, participant_id, question_id, selected_option_index, is_correct, response_time_ms, points_awarded)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (participant_id, question_id) DO NOTHING`,
+         ON CONFLICT (participant_id, question_id) DO NOTHING RETURNING points_awarded`,
         [sessionId, playerId, questionId, selectedOptionIndex, isCorrect, arrivalTime - tStart, pointsAwarded]
       );
 
-      console.log(`[game] Player ${playerId} answered Q${questionIndex} in room ${pin}. Correct: ${isCorrect}. Points: ${pointsAwarded}`);
+      // On redelivery use the original decision, even if the new choice differs.
+      const accepted = inserted.rows[0] ?? (await pool.query<{ points_awarded: number }>(
+        `SELECT points_awarded FROM responses
+         WHERE participant_id = $1 AND question_id = $2 AND session_id = $3`,
+        [playerId, questionId, sessionId]
+      )).rows[0];
+      if (!accepted) return;
 
-      // 8. Increment the answer counter for this question
-      const answerCount = await redis.hincrby(`session:${pin}:state`, 'answer_count', 1);
+      const answerCount = Number(await redis.eval(projectAnswer, 2,
+        `session:${pin}:state`, `session:${pin}:leaderboard`,
+        sessionId, questionIndex, playerId, accepted.points_awarded
+      ));
+      if (!answerCount) return;
       namespace.to(pin).emit('answer_count_updated', { answerCount });
 
       // 9. EARLY TERMINATION CHECK
@@ -122,7 +139,7 @@ export const handleSubmitAnswer = (namespace: GameNamespace, socket: GameSocket)
         console.log(`[game] All ${totalPlayers} players answered in room ${pin}. Ending question early.`);
 
         // Remove from the scheduler's set so it doesn't fire again
-        await redis.zrem('game_updates', pin);
+        if (!await redis.zrem('game_updates', pin)) return;
 
         // End the question (shows leaderboard, then advances)
         await endQuestion(namespace, pin);
