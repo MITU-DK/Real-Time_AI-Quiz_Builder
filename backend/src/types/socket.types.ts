@@ -7,7 +7,6 @@
 export interface JoinRoomPayload {
   pin: string;
   nickname: string;
-  playerId?: number; // present when rejoining after a disconnect
 }
 
 // Server → room: a new player has appeared in the lobby
@@ -106,7 +105,7 @@ export interface GameOverPayload {
 export interface ClientToServerEvents {
   // Phase 3
   join_room: (payload: JoinRoomPayload) => void;
-  rejoin_room: (payload: { playerId: number; pin: string }) => void;
+  rejoin_room: (payload: { playerId: number; pin: string; resumeToken: string }) => void;
 
   // Phase 4
   join_as_host: (payload: JoinAsHostPayload) => void;   // host enters the socket room
@@ -118,6 +117,7 @@ export interface ClientToServerEvents {
 // Events the SERVER sends TO clients
 export interface ServerToClientEvents {
   // Phase 3 — lobby presence
+  player_registered: (data: { playerId: number; nickname: string; pin: string; resumeToken: string }) => void;
   player_joined: (data: PlayerJoinedPayload) => void;
   player_left: (data: PlayerLeftPayload) => void;
   reconciled: (data: ReconciliationPayload) => void;
@@ -138,8 +138,6 @@ export interface ServerToClientEvents {
 // Set during join_room (player) or join_as_host (host).
 
 export interface SocketData {
-  playerId: number;
-  pin: string;
-  nickname: string;
+  playerSession?: { sessionId: number; pin: string; playerId: number };
   host?: { userId: number; pin: string; expiresAt: number };
 }

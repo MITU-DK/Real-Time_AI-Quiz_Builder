@@ -71,6 +71,9 @@ CREATE TABLE IF NOT EXISTS participants (
   UNIQUE (session_id, nickname)
 );
 
+-- Existing participants keep their scores. Only newly issued credentials permit resume.
+ALTER TABLE participants ADD COLUMN IF NOT EXISTS resume_token_hash TEXT;
+
 -- TABLE 6: responses
 -- Stores each player's individual answer per question.
 -- Used by the async write-behind worker.

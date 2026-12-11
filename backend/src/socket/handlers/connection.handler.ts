@@ -1,3 +1,4 @@
+import { randomBytes, createHash } from 'node:crypto';
 import { Namespace, Socket } from 'socket.io';
 import { redis } from '../../config/redis';
 import { verifyHostToken } from '../../controllers/auth/utils';
@@ -33,9 +34,11 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
       }
 
       // 2. Insert participant into the database to get a persistent playerId
+      const resumeToken = randomBytes(32).toString('hex');
+      const tokenHash = createHash('sha256').update(resumeToken).digest('hex');
       const participantResult = await pool.query(
-        `INSERT INTO participants (session_id, nickname, score)
-         VALUES ($1, $2, 0) ON CONFLICT DO NOTHING RETURNING id`, [session.id, nickname]
+        `INSERT INTO participants (session_id, nickname, score, resume_token_hash)
+         VALUES ($1, $2, 0, $3) ON CONFLICT DO NOTHING RETURNING id`, [session.id, nickname, tokenHash]
       );
 
       if (participantResult.rows.length === 0) { //participant already exist.
@@ -46,9 +49,7 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
       const playerId = participantResult.rows[0].id;
 
       // 3. Store per-socket metadata on the socket object itself
-      socket.data.playerId = playerId;
-      socket.data.pin = pin;
-      socket.data.nickname = nickname;
+      socket.data.playerSession = { sessionId: session.id, pin, playerId };
 
       // 4. Register presence in Redis
       // Add to the room's presence Set
@@ -74,6 +75,7 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
       const totalPlayers = await redis.scard(`room:${pin}:presence`);
 
       // 7. Notify all sockets in the room including host.
+      socket.emit('player_registered', { playerId, nickname, pin, resumeToken });
       namespace.to(pin).emit('player_joined', {
         playerId, nickname, totalPlayers,
       });
@@ -128,7 +130,6 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
       // 2. Store host identity on the socket
       //    startGame.ts checks the host grant before allowing start_game
       socket.data.host = { userId: hostId, pin, expiresAt: claims.exp * 1000 };
-      socket.data.pin    = pin;
 
       // 3. Join the Socket.IO room (same room key as players, different role)
       socket.join(pin);

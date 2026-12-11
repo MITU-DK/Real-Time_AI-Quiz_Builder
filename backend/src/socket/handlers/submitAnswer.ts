@@ -14,21 +14,23 @@ type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, {}, SocketD
 export const handleSubmitAnswer = (namespace: GameNamespace, socket: GameSocket): void => {
 
   // Called by a player when they tap an answer option.
-  socket.on('submit_answer', async ({ pin, questionIndex, selectedOptionIndex }) => {
+  socket.on('submit_answer', async (payload) => {
 
     try {
 
-      const playerId = socket.data.playerId;
-
-      if (!playerId) {
+      const membership = socket.data.playerSession;
+      if (!membership || membership.pin !== payload?.pin) {
         socket.emit('error', 'You are not registered in this game.');
         return;
       }
 
+      const { pin, playerId, sessionId } = membership;
+      const { questionIndex, selectedOptionIndex } = payload;
+
       // 1. Read the current session state from Redis (single HGETALL)
       const state = await redis.hgetall(`session:${pin}:state`);
 
-      if (!state || !state.t_deadline) {
+      if (!state || !state.t_deadline || Number(state.session_id) !== sessionId) {
         // No active question — either game hasn't started or already ended
         return;
       }
@@ -40,7 +42,6 @@ export const handleSubmitAnswer = (namespace: GameNamespace, socket: GameSocket)
 
       const tDeadline = parseInt(state.t_deadline, 10);
       const tStart = parseInt(state.t_start, 10);
-      const sessionId = parseInt(state.session_id, 10);
 
       // 3. SERVER-SIDE DEADLINE CHECK
       //    If the answer arrives after the deadline, award 0 points and reject.
