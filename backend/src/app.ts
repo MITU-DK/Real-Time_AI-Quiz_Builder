@@ -15,6 +15,7 @@ import authRoutes from "./routes/authRoutes";
 import quizRoutes from "./routes/quizRoutes";
 import gameRoutes from "./routes/gameRoutes";
 import jobRoutes from "./routes/jobRoutes";
+import imageRoutes from "./routes/imageRoutes";
 import docsRoutes from "./routes/docsRoutes";
 import studentAssignmentRoutes from "./routes/studentAssignmentRoutes";
 import assignmentRoutes from "./routes/assignmentRoutes";
@@ -50,7 +51,8 @@ const globalLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "Too many requests. Please try again later." },
   // Homework students share a school address, so they have their own limits (see rateLimiter.ts).
-  skip: (req) => req.path.startsWith("/a/"),
+  // So do question pictures, which every player in the room loads.
+  skip: (req) => req.path.startsWith("/a/") || (req.method === "GET" && req.path.startsWith("/images/")),
 });
 app.use("/api", globalLimiter);
 
@@ -60,6 +62,7 @@ app.use("/api/quizzes", quizRoutes);
 app.use("/api/game", gameRoutes);
 app.use("/api/jobs", jobRoutes);
 app.use("/api/docs", docsRoutes);
+app.use("/api/images", imageRoutes);
 app.use("/api/a", studentAssignmentRoutes);
 app.use("/api/assignments", assignmentRoutes);
 

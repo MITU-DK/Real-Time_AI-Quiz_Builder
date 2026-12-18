@@ -12,7 +12,7 @@ import type { useHostGame } from '../../pages/useHostGame';
 type HostGame = ReturnType<typeof useHostGame>;
 
 const HostPhaseView = ({ game, readOnly }: { game: HostGame; readOnly: boolean }) => {
-  const { pin, phase, players, totalPlayers, currentQuestion, correctOptionIndex, leaderboard, finalLeaderboard, countdown,
+  const { pin, phase, players, totalPlayers, currentQuestion, correctOptionIndex, correctAnswer, leaderboard, finalLeaderboard, countdown,
     answerCount, timeRemaining, teamCount, assignments, teams, handleStartGame, setTeams, movePlayer } = game;
 
   let screen;
@@ -33,7 +33,7 @@ const HostPhaseView = ({ game, readOnly }: { game: HostGame; readOnly: boolean }
   } else if (phase === 'question' && currentQuestion) {
     screen = <QuestionView question={currentQuestion} timeRemaining={timeRemaining} answerCount={answerCount} totalPlayers={currentQuestion.playerCount} />;
   } else if (phase === 'results' && currentQuestion) {
-    screen = <ResultsView question={currentQuestion} correctOptionIndex={correctOptionIndex} />;
+    screen = <ResultsView question={currentQuestion} correctOptionIndex={correctOptionIndex} correctAnswer={correctAnswer} />;
   } else if (phase === 'leaderboard') {
     screen = <LeaderboardView leaderboard={leaderboard} teams={teams} />;
   } else if (phase === 'game_over') {

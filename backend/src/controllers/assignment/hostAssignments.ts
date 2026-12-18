@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import pool from '../../db/pool';
 import { logger } from '../../services/logger';
 import { parseId } from '../../schemas/params';
+import { countColumns } from '../../services/reportQueries';
 import { shapePlayers, shapeQuestions } from '../../services/reportShape';
 
 // Host side of homework mode. Every query is scoped to the signed-in host, so another host's assignment is a 404.
@@ -102,18 +103,11 @@ export const getAssignmentReport = async (req: Request, res: Response): Promise<
     if (!assignment) return;
     const [questions, players] = await Promise.all([
       pool.query(
-        `SELECT q.id, q.question_order, q.question_text, q.options, q.correct_option_index,
-                COUNT(x.id)::int AS answered,
-                (COUNT(*) FILTER (WHERE x.is_correct))::int AS correct,
-                ROUND(AVG(x.response_time_ms))::int AS average_time_ms,
-                (COUNT(*) FILTER (WHERE x.selected_option_index = 0))::int AS c0,
-                (COUNT(*) FILTER (WHERE x.selected_option_index = 1))::int AS c1,
-                (COUNT(*) FILTER (WHERE x.selected_option_index = 2))::int AS c2,
-                (COUNT(*) FILTER (WHERE x.selected_option_index = 3))::int AS c3
+        `SELECT ${countColumns('attempt_answers', 't.attempt_id IN (SELECT id FROM assignment_attempts WHERE assignment_id = $1)')}
            FROM assignments a
            JOIN questions q ON q.quiz_id = a.quiz_id
            LEFT JOIN assignment_attempts t ON t.assignment_id = a.id
-           LEFT JOIN attempt_answers x ON x.attempt_id = t.id AND x.question_id = q.id
+           LEFT JOIN attempt_answers r ON r.attempt_id = t.id AND r.question_id = q.id
           WHERE a.id = $1 GROUP BY q.id ORDER BY q.question_order, q.id`, [assignment.id]),
       pool.query(`SELECT id, nickname, score, rank AS final_rank, answered, correct FROM (${RANKED_ATTEMPTS}) r ORDER BY rank`, [assignment.id]),
     ]);

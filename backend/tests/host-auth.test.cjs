@@ -104,5 +104,5 @@ test('answers require matching socket membership and live session identity', asy
   await handlers.submit_answer({ pin: '654321', questionIndex: 0, selectedOptionIndex: 0 });
   assert.equal(query.mock.callCount(), 0);
   await handlers.submit_answer({ pin, questionIndex: 0, selectedOptionIndex: 0 });
-  assert.deepEqual(query.mock.calls[0].arguments[1], [1, 5, 0, 0]);
+  assert.deepEqual(query.mock.calls[0].arguments[1], [1, 5, 0, '0', 0]);
 });

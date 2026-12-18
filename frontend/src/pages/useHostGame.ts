@@ -15,6 +15,7 @@ export const useHostGame = () => {
   const totalPlayers = useGameStore((s) => s.totalPlayers);
   const currentQuestion = useGameStore((s) => s.currentQuestion);
   const correctOptionIndex = useGameStore((s) => s.correctOptionIndex);
+  const correctAnswer = useGameStore((s) => s.correctAnswer);
   const leaderboard = useGameStore((s) => s.leaderboard);
   const finalLeaderboard = useGameStore((s) => s.finalLeaderboard);
   const answerCount = useGameStore((s) => s.answerCount);
@@ -75,6 +76,7 @@ export const useHostGame = () => {
     totalPlayers,
     currentQuestion,
     correctOptionIndex,
+    correctAnswer,
     leaderboard,
     finalLeaderboard,
     countdown,

@@ -32,7 +32,7 @@ export interface ClientToServerEvents {
   move_player: (payload: { pin: string; playerId: number; teamIndex: number }) => void;  // host, lobby only
   send_reaction: (payload: { pin: string; emoji: string }) => void;                      // player
   submit_answer: (
-    payload: { pin: string; questionIndex: number; selectedOptionIndex: number },
+    payload: { pin: string; questionIndex: number; selectedOptionIndex?: number; answer?: number[] | string },
     acknowledge: (receipt: AnswerReceipt) => void,
   ) => void;
 }

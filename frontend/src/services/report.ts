@@ -1,6 +1,11 @@
+import { LETTERS } from './answers';
 import type { ReportPlayer, ReportQuestion } from '../types';
 
-const LETTERS = ['A', 'B', 'C', 'D'];
+// The right answer as one cell: a letter, letters, a sequence, or the accepted answers.
+const rightAnswer = (q: ReportQuestion): string =>
+  q.correctOptionIndex !== null ? LETTERS[q.correctOptionIndex] :
+  q.type === 'multi' ? (q.answer ?? []).map(i => LETTERS[Number(i)]).join(' and ') :
+  q.type === 'order' ? (q.answer ?? []).map(i => q.options[Number(i)]).join(' > ') : (q.answer ?? []).join(' / ');
 
 // A text cell that starts with = + - @ (or a tab or carriage return) would be run as a formula by Excel or Sheets,
 // and nicknames are typed by players. A leading apostrophe makes it plain text.
@@ -24,7 +29,7 @@ export const questionsCsv = (questions: ReportQuestion[]): string =>
   ...questions.map(q => line([
     q.order + 1, q.text, q.answered, q.correctPercent,
     q.averageTimeMs === null ? null : (q.averageTimeMs / 1000).toFixed(1),
-    ...q.optionCounts, LETTERS[q.correctOptionIndex],
+    ...LETTERS.map((_, i) => q.optionCounts[i] ?? null), rightAnswer(q),
     q.mostChosenWrongOption === null ? null : LETTERS[q.mostChosenWrongOption],
   ]))].join('\r\n');
 

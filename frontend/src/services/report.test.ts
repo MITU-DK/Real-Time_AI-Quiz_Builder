@@ -26,7 +26,7 @@ describe('standingsCsv', () => {
 
 describe('questionsCsv', () => {
   const q = (over: Partial<ReportQuestion>): ReportQuestion => ({
-    questionId: 1, order: 0, text: 'Q?', options: ['a', 'b', 'c', 'd'], correctOptionIndex: 0, answered: 2, correctPercent: 50,
+    questionId: 1, order: 0, type: 'single', answer: null, topAnswers: [], text: 'Q?', options: ['a', 'b', 'c', 'd'], correctOptionIndex: 0, answered: 2, correctPercent: 50,
     averageTimeMs: 2000, optionCounts: [1, 0, 1, 0], mostChosenWrongOption: 2, ...over,
   });
 
@@ -35,6 +35,16 @@ describe('questionsCsv', () => {
     expect(lines[0]).toBe('Question,Text,Answered,Correct %,Average time (s),Option A,Option B,Option C,Option D,Correct option,Most chosen wrong option');
     expect(lines[1]).toBe('1,Q?,2,50,2.0,1,0,1,0,A,C');
     expect(lines[2]).toBe('2,Q?,0,0,,0,0,0,0,A,');
+  });
+
+  it('names the right answer of every question type and leaves the option columns of shorter questions blank', () => {
+    const rows = questionsCsv([
+      q({ type: 'true_false', options: ['True', 'False'], optionCounts: [2, 0], mostChosenWrongOption: null }),
+      q({ type: 'multi', correctOptionIndex: null, answer: [0, 2], mostChosenWrongOption: null }),
+      q({ type: 'order', correctOptionIndex: null, options: ['b', 'a', 'c'], answer: [1, 0, 2], optionCounts: [], mostChosenWrongOption: null }),
+      q({ type: 'text', correctOptionIndex: null, options: [], answer: ['=Paris', 'Rome'], optionCounts: [], mostChosenWrongOption: null }),
+    ]).split('\r\n').slice(1).map(row => row.split('2.0,')[1]);
+    expect(rows).toEqual(['2,0,,,A,', '1,0,1,0,A and C,', ',,,,a > b > c,', ",,,,'=Paris / Rome,"]);
   });
 
   it('is just a header when there are no questions', () => {

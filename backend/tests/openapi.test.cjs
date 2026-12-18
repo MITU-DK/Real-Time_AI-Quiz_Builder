@@ -55,7 +55,7 @@ test('every operation documents its responses and signed-in routes declare beare
   const spec = loadSpec();
   assert.match(spec.openapi, /^3\./);
   const openRoutes = new Set(['POST /api/auth/register', 'POST /api/auth/login', 'GET /health', 'GET /ready',
-    'GET /api/a/{code}', 'POST /api/a/{code}/start']);
+    'GET /api/a/{code}', 'POST /api/a/{code}/start', 'GET /api/images/{id}']);
   for (const [route, operations] of Object.entries(spec.paths)) {
     for (const [method, operation] of Object.entries(operations).filter(([key]) => METHODS.includes(key))) {
       const name = `${method.toUpperCase()} ${route}`;

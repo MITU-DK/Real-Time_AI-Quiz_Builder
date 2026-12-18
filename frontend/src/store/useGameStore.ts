@@ -1,7 +1,8 @@
 //Game Store (Zustand)
 
 import { create } from 'zustand';
-import type { AnswerReceipt, GamePhase, Player, LeaderboardEntry, QuestionStartPayload, TeamStanding } from '../types';
+import { answerPayload } from '../services/answers';
+import type { AnswerKey, AnswerReceipt, GamePhase, Player, PlayerAnswer, LeaderboardEntry, QuestionStartPayload, TeamStanding } from '../types';
 import { getSocket } from '../services/socket';
 
 interface GameState {
@@ -20,7 +21,8 @@ interface GameState {
   clockOffset: number; // NTP-computed offset (ms)
 
   //Player answer
-  myAnswer: number | null; // selectedOptionIndex
+  myAnswer: PlayerAnswer | null;
+  myCorrect: boolean; // the server's verdict on this round; a typed answer cannot be judged here
   isLocked: boolean;
   pending: boolean;
   error: string;
@@ -33,6 +35,7 @@ interface GameState {
 
   //Results
   correctOptionIndex: number | null;
+  correctAnswer: AnswerKey;
   explanation: string | null;
   leaderboard: LeaderboardEntry[];
   finalLeaderboard: LeaderboardEntry[];
@@ -51,7 +54,7 @@ interface GameState {
   setTeams: (teamCount: number) => void;
   movePlayer: (playerId: number, teamIndex: number) => void;
   sendReaction: (emoji: string) => void;
-  submitAnswer: (optionIndex: number) => void;
+  submitAnswer: (answer: PlayerAnswer) => void;
   resetGame: () => void;
 }
 
@@ -64,7 +67,8 @@ const initialState = {
   currentQuestion: null as QuestionStartPayload | null,
   tDeadline: 0,
   clockOffset: 0,
-  myAnswer: null as number | null,
+  myAnswer: null as PlayerAnswer | null,
+  myCorrect: false,
   isLocked: false,
   pending: false,
   error: '',
@@ -73,6 +77,7 @@ const initialState = {
   assignments: {} as Record<number, number>,
   teams: [] as TeamStanding[],
   correctOptionIndex: null as number | null,
+  correctAnswer: null as AnswerKey,
   explanation: null as string | null,
   leaderboard: [] as LeaderboardEntry[],
   finalLeaderboard: [] as LeaderboardEntry[],
@@ -90,7 +95,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   setAnswerCount: (count) => set({ answerCount: count }),
   setMyPlayer: (playerId, nickname) => set({ myPlayerId: playerId, myNickname: nickname }),
 
-  submitAnswer: (optionIndex) => {
+  submitAnswer: (answer) => {
     const state = get();
 
     const { pin, currentQuestion, myPlayerId } = state;
@@ -100,13 +105,13 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (!socket.connected) { set({ error: 'Waiting for a connection.' }); return; }
     const { questionIndex } = currentQuestion;
     set({ pending: true, error: '' });
-    socket.timeout(5000).emit('submit_answer', { pin, questionIndex, selectedOptionIndex: optionIndex },
+    socket.timeout(5000).emit('submit_answer', { pin, questionIndex, ...answerPayload(answer) },
       (err: Error | null, receipt?: AnswerReceipt) => {
         const current = get();
         if (current.pin !== pin || current.myPlayerId !== myPlayerId || current.phase !== 'question' ||
             current.currentQuestion?.questionIndex !== questionIndex || current.isLocked) return;
         if (err || receipt?.pin !== pin || receipt.questionIndex !== questionIndex) {
-          set({ pending: false, error: 'Answer unconfirmed. Tap again to retry.' });
+          set({ pending: false, error: 'Answer unconfirmed. Send it again.' });
         } else if (receipt.status === 'closed') {
           set({ pending: false, error: 'This question has closed.' });
         } else {

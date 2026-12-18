@@ -1,3 +1,5 @@
+import type { QuestionType } from '../schemas/quizValidation';
+
 // ─── Database Row Types ───────────────────────────────────────────────────────
 // These mirror the exact column shapes returned by PostgreSQL queries (pg rows).
 
@@ -23,9 +25,12 @@ export interface QuizRow {
 export interface QuestionRow {
   id: number;
   quiz_id: number;
+  type: QuestionType;
   question_text: string;
-  options: string[]; // JSONB array of exactly 4 strings
-  correct_option_index: number;
+  options: string[]; // JSONB; its length depends on the type
+  correct_option_index: number | null;
+  answer: (number | string)[] | null; // the key of multi, order and text questions
+  image_id: string | null;
   time_limit_seconds: number;
   points: number;
   question_order: number;

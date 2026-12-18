@@ -1,10 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import Logo from '../components/shared/Logo';
-import { OPTION_STYLES } from '../constants/optionStyles';
+import QuestionImage from '../components/shared/QuestionImage';
+import AnswerPad from '../components/player/AnswerPad';
 import { useAssignmentPlay } from './useAssignmentPlay';
-
-const OPTION_LABELS = ['A', 'B', 'C', 'D'];
 
 // A student plays a homework assignment alone at /a/:code. No account; one question at a time, timed by the server.
 const AssignmentPlayPage = () => {
@@ -56,20 +55,14 @@ const AssignmentPlayPage = () => {
               <div className={`h-full transition-all duration-200 ${secondsLeft <= 5 ? 'bg-answer-red' : 'bg-sun'}`} style={{ width: `${Math.min(100, (secondsLeft / state.question.timeLimitSeconds) * 100)}%` }} />
             </div>
             <div role="status" aria-live="polite" className="min-h-9 pt-3 text-lg font-extrabold">
-              {feedback?.kind === 'right' && <span className="rounded-full bg-answer-green px-3 py-1">Correct! +{feedback.points} points</span>}
-              {feedback?.kind === 'wrong' && <span className="rounded-full bg-answer-red px-3 py-1">Not quite. The answer was {OPTION_LABELS[feedback.correctOptionIndex ?? 0]}.</span>}
-              {feedback?.kind === 'late' && <span className="rounded-full bg-answer-yellow px-3 py-1 text-ink">Time ran out on that question.</span>}
+              {feedback?.kind === 'right' && <span className="inline-block rounded-2xl bg-answer-green px-3 py-1">Correct! +{feedback.points} points</span>}
+              {feedback?.kind === 'wrong' && <span className="inline-block rounded-2xl bg-answer-red px-3 py-1">Not quite. The answer was {feedback.rightAnswer}.</span>}
+              {feedback?.kind === 'late' && <span className="inline-block rounded-2xl bg-answer-yellow px-3 py-1 text-ink">Time ran out on that question.</span>}
             </div>
             {formError && <div role="alert" className="mb-3 rounded-2xl border-2 border-bad bg-[#ffe9ec] p-3 font-semibold text-bad">{formError}</div>}
             <h2 className="mt-2 text-3xl font-extrabold leading-tight">{state.question.text}</h2>
-            <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              {state.question.options.map((option, i) => (
-                <button key={i} disabled={pending || secondsLeft === 0} onClick={() => void answer(i)} className={`answer ${OPTION_STYLES[i].cls}`}>
-                  <span className="answer-key">{OPTION_LABELS[i]}</span>
-                  <span>{option}</span>
-                </button>
-              ))}
-            </div>
+            <QuestionImage id={state.question.imageId} className="mt-5 max-h-72" />
+            <AnswerPad key={state.question.index} type={state.question.type} options={state.question.options} disabled={secondsLeft === 0} pending={pending} onAnswer={given => void answer(given)} />
           </section>
         )}
 

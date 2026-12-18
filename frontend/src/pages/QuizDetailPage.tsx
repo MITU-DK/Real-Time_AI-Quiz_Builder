@@ -1,16 +1,24 @@
-import { ArrowLeft, Check, Pencil } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, Pencil } from 'lucide-react';
 import { useQuizDetail } from './useQuizDetail';
 import QuizEditor from '../components/host/QuizEditor';
 import TeacherHeader from '../components/shared/TeacherHeader';
-import { OPTION_STYLES } from '../constants/optionStyles';
+import AnswerList from '../components/host/AnswerList';
+import QuestionImage from '../components/shared/QuestionImage';
+import { TYPE_NAMES } from '../services/quizBuilder';
 
 const QuizDetailPage = () => {
   const { quiz, loading, error, goBack, editing, setEditing, saving, saveError, saveEdits } = useQuizDetail();
+  // Cancel and Dashboard both ask before throwing unsaved changes away.
+  const [dirty, setDirty] = useState(false);
+  const [leaving, setLeaving] = useState<'' | 'editor' | 'page'>('');
+  const leave = () => { if (editing && dirty) setLeaving('page'); else goBack(); };
+  const stopEditing = () => { const to = leaving; setLeaving(''); setEditing(false); if (to === 'page') goBack(); };
 
   return (
     <div className="min-h-screen">
       <TeacherHeader>
-        <button onClick={goBack} className="btn btn-quiet" aria-label="Back to dashboard"><ArrowLeft size={17} aria-hidden="true" />Dashboard</button>
+        <button onClick={leave} className="btn btn-quiet" aria-label="Back to dashboard"><ArrowLeft size={17} aria-hidden="true" />Dashboard</button>
       </TeacherHeader>
 
       <main className="mx-auto max-w-[920px] px-5 py-10 sm:px-8">
@@ -37,7 +45,8 @@ const QuizDetailPage = () => {
               {!editing && <button onClick={() => setEditing(true)} className="btn"><Pencil size={17} aria-hidden="true" />Edit quiz</button>}
             </div>
 
-            {editing && <QuizEditor quiz={quiz} saving={saving} error={saveError} onSave={saveEdits} onCancel={() => setEditing(false)} />}
+            {editing && <QuizEditor quiz={quiz} saving={saving} error={saveError} onSave={saveEdits}
+              leaving={leaving !== ''} onLeaving={ask => setLeaving(ask ? 'editor' : '')} onDirty={setDirty} onDiscard={stopEditing} />}
 
             <ol className={editing ? 'hidden' : 'space-y-5'}>
               {(quiz.questions ?? []).map((q, qi) => (
@@ -46,20 +55,10 @@ const QuizDetailPage = () => {
                     <span aria-hidden="true" className="grid h-9 w-9 flex-none place-items-center rounded-full bg-ink font-display text-lg font-extrabold text-white">{qi + 1}</span>
                     <h2 className="pt-0.5 text-xl font-bold leading-snug">{q.question_text}</h2>
                   </div>
-                  <ul className="grid gap-3 sm:grid-cols-2">
-                    {q.options.map((opt, oi) => {
-                      const correct = oi === q.correct_option_index;
-                      return (
-                        <li key={oi} className={`flex items-center gap-3 rounded-2xl border-2 px-3 py-2.5 font-semibold ${correct ? `answer-${oi} border-ink text-white ${oi === 2 ? '!text-ink' : ''}` : 'border-ink/15 text-ink/75'}`}>
-                          <span className={`grid h-8 w-8 flex-none place-items-center rounded-lg font-display font-extrabold ${correct ? 'bg-white text-ink' : OPTION_STYLES[oi].cls + ' text-white'} ${!correct && oi === 2 ? '!text-ink' : ''}`}>{OPTION_STYLES[oi].label}</span>
-                          <span className="flex-1">{opt}</span>
-                          {correct && <span className="flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-sm text-ink"><Check size={15} strokeWidth={4} aria-hidden="true" />Correct</span>}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  <QuestionImage id={q.image_id} className="!mx-0 mb-4 max-h-56" />
+                  <AnswerList question={q} />
                   {q.explanation && <p className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-[0.95rem]"><span className="font-bold">Why: </span>{q.explanation}</p>}
-                  <p className="hint mt-3 text-sm">{q.time_limit_seconds} seconds, {q.points} points</p>
+                  <p className="hint mt-3 text-sm">{TYPE_NAMES[q.type]}, {q.time_limit_seconds} seconds, {q.points} points</p>
                 </li>
               ))}
             </ol>

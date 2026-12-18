@@ -4,7 +4,7 @@
 
 import type { JobView } from './generation';
 import type {
-  AuthResponse, GameReport, GameResultsResponse, HostGameResponse, Quiz, QuizDraft, QuizEdit, QuizPage, SessionPage, WeakSpotsSummary,
+  AuthResponse, GameReport, GameResultsResponse, HostGameResponse, Quiz, QuestionInput, QuizPage, SessionPage, WeakSpotsSummary,
 } from '../types';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
@@ -68,8 +68,6 @@ export const request = <T>(path: string, { method = 'GET', body, signal, headers
   }).then(res => handleResponse<T>(res));
 };
 
-export type QuizQuestionInput = QuizDraft['questions'][number] & { time_limit_seconds?: number; points?: number };
-
 export const errorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message ? error.message : fallback;
 
@@ -115,13 +113,25 @@ export const startMaterialGeneration = (input: { file?: File; text?: string }, d
 
 export const getJob = (jobId: string) => request<JobView>(`/jobs/${encodeURIComponent(jobId)}`);
 
-export const saveQuiz = (title: string, topic: string, difficulty: string, questions: QuizQuestionInput[]) =>
-  request<{ quiz: Quiz }>('/quizzes', { method: 'POST', body: { title, topic, difficulty, questions } });
+export type QuizInput = { title: string; topic: string; difficulty: string; questions: QuestionInput[] };
+
+// The passage a question came from is for the host's eyes and is not part of the quiz.
+const body = ({ questions, ...quiz }: QuizInput) => ({ ...quiz, questions: questions.map(q => ({ ...q, source_snippet: undefined })) });
+
+export const saveQuiz = (quiz: QuizInput) => request<{ quiz: Quiz }>('/quizzes', { method: 'POST', body: body(quiz) });
+
+export const duplicateQuiz = (id: number) => request<{ quiz: Quiz }>(`/quizzes/${id}/duplicate`, { method: 'POST' });
+
+// Asks the AI for a replacement for one multiple choice question. `avoid` holds the quiz's other questions.
+export const rewriteQuestion = (topic: string, difficulty: string, question: QuestionInput, avoid: string[]) =>
+  request<{ question: { question_text: string; options: string[]; correct_option_index: number; explanation: string | null } }>(
+    '/quizzes/regenerate-question', { method: 'POST', body: { topic, difficulty, question: { ...question, source_snippet: undefined }, avoid } });
+
+export const imageUrl = (id: string) => `${API_BASE}/images/${id}`;
 
 export const deleteQuiz = (id: number) => request<{ message: string }>(`/quizzes/${id}`, { method: 'DELETE' });
 
-export const updateQuiz = (id: number, title: string, questions: QuizEdit[]) =>
-  request<Quiz>(`/quizzes/${id}`, { method: 'PUT', body: { title, questions } });
+export const updateQuiz = (id: number, quiz: QuizInput) => request<Quiz>(`/quizzes/${id}`, { method: 'PUT', body: body(quiz) });
 
 export const getQuizById = (id: number, signal?: AbortSignal) => request<Quiz>(`/quizzes/${id}`, { signal });
 

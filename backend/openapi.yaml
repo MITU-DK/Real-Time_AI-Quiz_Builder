@@ -199,6 +199,74 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/quizzes/regenerate-question:
+    post:
+      tags: [Quizzes]
+      summary: Ask the AI to rewrite one multiple choice question
+      description: Nothing is stored; the new question is returned for review. At most 20 requests per 5 minutes per address.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [topic, difficulty, question]
+              properties:
+                topic: { type: string, maxLength: 255 }
+                difficulty: { $ref: '#/components/schemas/Difficulty' }
+                question: { $ref: '#/components/schemas/QuestionInput' }
+                avoid: { type: array, maxItems: 20, items: { type: string }, description: The other questions of the quiz, so none is repeated. }
+      responses:
+        '200': { description: The new question, content: { application/json: { schema: { type: object, properties: { question: { $ref: '#/components/schemas/QuestionInput' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { description: The AI could not write a question, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/quizzes/{id}/duplicate:
+    post:
+      tags: [Quizzes]
+      summary: Copy a quiz within the library
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '201': { description: The copy, content: { application/json: { schema: { type: object, properties: { quiz: { $ref: '#/components/schemas/Quiz' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/images:
+    post:
+      tags: [Quizzes]
+      summary: Upload a question picture
+      description: PNG, JPEG or WebP, at most 2 MB. The type is read from the file's bytes. A picture that no quiz uses is deleted after a week.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [image], properties: { image: { type: string, format: binary } } }
+      responses:
+        '201': { description: Stored, content: { application/json: { schema: { type: object, properties: { id: { type: string, format: uuid } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: The host has 500 pictures already, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '413': { description: Larger than 2 MB, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '415': { description: Not a PNG, JPEG or WebP picture, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/images/{id}:
+    get:
+      tags: [Quizzes]
+      summary: A question picture
+      description: Public, because players have no account. The id is random and always names the same bytes, so it is cached for a year.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The picture, content: { image/*: { schema: { type: string, format: binary } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/quizzes/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
@@ -214,8 +282,11 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Quizzes]
-      summary: Edit a quiz's title and questions
-      description: Every existing question must be sent exactly once; questions cannot be added or removed. Not allowed while a game of this quiz is in progress.
+      summary: Replace a quiz's title and questions
+      description: >-
+        The submitted list, in its order, becomes the quiz. A question sent with its id keeps the fields it does not mention.
+        Questions get new ids when anything changed. If the quiz was played or assigned, those games keep an archived copy of
+        the old questions, so past reports do not change. Not allowed while a game is in progress or homework is open.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -226,7 +297,9 @@ paths:
               required: [title, questions]
               properties:
                 title: { type: string }
-                questions: { type: array, items: { $ref: '#/components/schemas/QuestionEdit' } }
+                topic: { type: string, maxLength: 255 }
+                difficulty: { $ref: '#/components/schemas/Difficulty' }
+                questions: { type: array, minItems: 1, maxItems: 20, items: { $ref: '#/components/schemas/QuestionEdit' } }
       responses:
         '200': { description: The updated quiz, content: { application/json: { schema: { $ref: '#/components/schemas/Quiz' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -411,7 +484,7 @@ paths:
         - { $ref: '#/components/parameters/AssignmentCode' }
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [questionIndex, selectedOptionIndex], properties: { questionIndex: { type: integer, minimum: 0 }, selectedOptionIndex: { type: integer, minimum: 0, maximum: 3 } } } } }
+        content: { application/json: { schema: { type: object, required: [questionIndex], description: 'Send selectedOptionIndex for single and true_false questions, answer for the other types.', properties: { questionIndex: { type: integer, minimum: 0 }, selectedOptionIndex: { type: integer, minimum: 0, maximum: 3 }, answer: { oneOf: [{ type: array, items: { type: integer } }, { type: string, maxLength: 100 }] } } } } }
       responses:
         '200': { description: Outcome, content: { application/json: { schema: { $ref: '#/components/schemas/AttemptAnswerResult' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -524,14 +597,15 @@ components:
         phase: { type: string, enum: [question, finished] }
         question:
           type: object
-          description: Present while phase is question. Never contains the correct option.
-          properties: { index: { type: integer }, text: { type: string }, options: { type: array, items: { type: string } }, timeLimitSeconds: { type: integer }, msLeft: { type: integer } }
+          description: Present while phase is question. Never contains the correct answer.
+          properties: { index: { type: integer }, type: { $ref: '#/components/schemas/QuestionType' }, imageId: { type: string, format: uuid, nullable: true }, text: { type: string }, options: { type: array, items: { type: string } }, timeLimitSeconds: { type: integer }, msLeft: { type: integer } }
     AttemptAnswerResult:
       type: object
       properties:
         status: { type: string, enum: [accepted, late, duplicate, wrong_question] }
         correct: { type: boolean }
-        correctOptionIndex: { type: integer }
+        correctOptionIndex: { type: integer, nullable: true }
+        correctAnswer: { type: array, nullable: true, items: { oneOf: [{ type: integer }, { type: string }] } }
         pointsAwarded: { type: integer }
         state: { $ref: '#/components/schemas/AttemptState' }
     Error: { type: object, required: [error], properties: { error: { type: string } } }
@@ -542,13 +616,21 @@ components:
     AuthResponse:
       type: object
       properties: { token: { type: string }, user: { $ref: '#/components/schemas/User' } }
+    QuestionType: { type: string, enum: [single, true_false, multi, order, text], default: single }
     QuestionInput:
       type: object
-      required: [question_text, options, correct_option_index]
+      required: [question_text, options]
       properties:
+        type: { $ref: '#/components/schemas/QuestionType' }
         question_text: { type: string, maxLength: 1000 }
-        options: { type: array, minItems: 4, maxItems: 4, items: { type: string, maxLength: 500 } }
-        correct_option_index: { type: integer, minimum: 0, maximum: 3 }
+        options: { type: array, maxItems: 4, items: { type: string, maxLength: 500 }, description: 'single and multi: 2 to 4. true_false: 2. order: 3 or 4. text: none.' }
+        correct_option_index: { type: integer, nullable: true, minimum: 0, maximum: 3, description: single and true_false only. }
+        answer:
+          type: array
+          nullable: true
+          description: 'multi: the right option numbers. order: the option numbers in the right sequence (leave it out when the options are already in order; they are stored mixed). text: 1 to 5 accepted answers.'
+          items: { oneOf: [{ type: integer }, { type: string, maxLength: 100 }] }
+        image_id: { type: string, format: uuid, nullable: true }
         time_limit_seconds: { type: integer, enum: [10, 20, 30] }
         points: { type: integer, enum: [100, 200, 500, 1000] }
         explanation: { type: string, nullable: true, maxLength: 500, description: Why the answer is right. Players see it after the round. Empty or null means none; leaving it out of an edit keeps the stored one. }
@@ -556,8 +638,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/QuestionInput'
         - type: object
-          required: [id]
-          properties: { id: { type: integer } }
+          properties: { id: { type: integer, description: Leave out for a new question. } }
     Question:
       allOf:
         - $ref: '#/components/schemas/QuestionEdit'
@@ -622,11 +703,14 @@ components:
               order: { type: integer }
               text: { type: string }
               options: { type: array, items: { type: string } }
-              correctOptionIndex: { type: integer }
+              type: { $ref: '#/components/schemas/QuestionType' }
+              correctOptionIndex: { type: integer, nullable: true }
+              answer: { type: array, nullable: true, items: { oneOf: [{ type: integer }, { type: string }] } }
               answered: { type: integer }
               correctPercent: { type: integer, minimum: 0, maximum: 100 }
               averageTimeMs: { type: integer, nullable: true, description: Null when nobody answered. }
-              optionCounts: { type: array, items: { type: integer }, minItems: 4, maxItems: 4 }
+              optionCounts: { type: array, items: { type: integer }, description: One count per option; empty for order and text questions. }
+              topAnswers: { type: array, maxItems: 5, description: The most common typed answers; empty for other types., items: { type: object, properties: { text: { type: string }, count: { type: integer }, correct: { type: boolean } } } }
               mostChosenWrongOption: { type: integer, nullable: true }
         players:
           type: array

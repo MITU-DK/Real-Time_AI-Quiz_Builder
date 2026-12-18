@@ -19,10 +19,10 @@ test('cleanExplanation trims, drops empty or non-text values and cuts at 500 cha
 
 test('a question may carry an explanation of up to 500 characters, or none', () => {
   for (const explanation of [undefined, null, '', 'Because.', 'x'.repeat(500)]) {
-    assert.equal(validation.validQuestion({ ...QUESTION, explanation }), true, String(explanation).slice(0, 10));
+    assert.ok(validation.readQuestion({ ...QUESTION, explanation }), String(explanation).slice(0, 10));
   }
   for (const explanation of ['x'.repeat(501), 5, {}, true]) {
-    assert.equal(validation.validQuestion({ ...QUESTION, explanation }), false, String(explanation).slice(0, 10));
+    assert.equal(validation.readQuestion({ ...QUESTION, explanation }), null, String(explanation).slice(0, 10));
   }
 });
 
@@ -89,16 +89,18 @@ test('explanations are stored when a quiz is created or edited, and an over-long
 
   assert.equal((await send('POST', '/api/quizzes', body(['x'.repeat(501)]))).status, 400);
 
+  let current = quiz.questions; // an edit answers with the saved questions, whose ids are new when anything changed
   const edit = (explanations) => ({
     title: 'Optics v2',
-    questions: quiz.questions.map((q, i) => ({ id: q.id, question_text: q.question_text, options: q.options, correct_option_index: q.correct_option_index, explanation: explanations[i] })),
+    questions: current.map((q, i) => ({ id: q.id, question_text: q.question_text, options: q.options, correct_option_index: q.correct_option_index, explanation: explanations[i] })),
   });
   const updated = await send('PUT', `/api/quizzes/${quiz.id}`, edit([null, 'Added later.', '']));
   assert.equal(updated.status, 200);
-  assert.deepEqual((await updated.json()).questions.map(q => q.explanation), [null, 'Added later.', null]);
+  current = (await updated.json()).questions;
+  assert.deepEqual(current.map(q => q.explanation), [null, 'Added later.', null]);
   assert.equal((await send('PUT', `/api/quizzes/${quiz.id}`, edit(['x'.repeat(501), null, null]))).status, 400);
   // An edit that does not mention explanations leaves them alone.
-  const untouched = await send('PUT', `/api/quizzes/${quiz.id}`, { title: 'Optics v3', questions: quiz.questions.map(q => ({ id: q.id, question_text: q.question_text, options: q.options, correct_option_index: q.correct_option_index })) });
+  const untouched = await send('PUT', `/api/quizzes/${quiz.id}`, { title: 'Optics v3', questions: current.map(q => ({ id: q.id, question_text: q.question_text, options: q.options, correct_option_index: q.correct_option_index })) });
   assert.equal(untouched.status, 200);
   assert.deepEqual((await untouched.json()).questions.map(q => q.explanation), [null, 'Added later.', null]);
 });

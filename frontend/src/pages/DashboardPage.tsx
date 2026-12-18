@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Archive, Eye, FileUp, Play, RotateCcw, Sparkles, X } from 'lucide-react';
+import { Archive, Copy, Eye, FileUp, PencilLine, Play, RotateCcw, Sparkles, X } from 'lucide-react';
 import DraftReview from '../components/host/DraftReview';
 import AssignHomework from '../components/homework/AssignHomework';
 import HomeworkSection from '../components/homework/HomeworkSection';
@@ -39,7 +39,7 @@ const DashboardPage = () => {
     quizzes, loading, gen, dispatch, saving, generating,
     handleGenerate, cancelGeneration, discardDraft, editDraft, openGenerator, closeGenerator, handleSave,
     error, setError, user,
-    handleHost, handleDelete, handleViewQuiz, handleLogout,
+    handleHost, handleDelete, handleDuplicate, handleWrite, hasUnfinishedQuiz, handleViewQuiz, handleLogout,
     resultsPin, setResultsPin, handleViewResults, hostingQuizId,
     total, hasMoreQuizzes, loadingMore, loadMoreQuizzes,
     sessions, hasMoreSessions, loadMoreSessions, handleOpenSession,
@@ -71,18 +71,19 @@ const DashboardPage = () => {
           </div>
         )}
 
-        <div className="mb-8 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+        <div className="mb-8 flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
           <div>
-            <h1 className="text-5xl font-extrabold sm:text-6xl">Your quizzes</h1>
+            <h1 className="text-5xl font-extrabold">Your quizzes</h1>
             <p className="hint mt-2 text-lg">{total === 0 ? 'Nothing here yet.' : `${total} quiz${total !== 1 ? 'zes' : ''} ready to host.`}</p>
           </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex flex-none flex-col gap-3 whitespace-nowrap sm:flex-row sm:flex-wrap sm:items-center">
             <form onSubmit={handleViewResults} className="flex items-stretch">
               <label htmlFor="results-pin" className="sr-only">Game PIN of a past game</label>
               <input id="results-pin" type="text" inputMode="numeric" maxLength={6} placeholder="Past game PIN" value={resultsPin}
                 onChange={(e) => setResultsPin(e.target.value)} className="field w-40 rounded-r-none border-r-0 font-mono" />
               <button type="submit" disabled={!resultsPin.trim()} className="btn btn-quiet rounded-l-none">Results</button>
             </form>
+            <button onClick={handleWrite} className="btn btn-big"><PencilLine aria-hidden="true" size={20} />{hasUnfinishedQuiz ? 'Continue writing' : 'Write a quiz'}</button>
             {!gen.open && <button onClick={openGenerator} className="btn btn-primary btn-big"><Sparkles aria-hidden="true" size={20} />Generate quiz with AI</button>}
           </div>
         </div>
@@ -109,7 +110,7 @@ const DashboardPage = () => {
             </div>
 
             {gen.draft ? (
-              <DraftReview draft={gen.draft} saving={saving} onSave={handleSave} onDiscard={discardDraft} onEdit={editDraft} />
+              <DraftReview draft={gen.draft} topic={gen.topic} saving={saving} onSave={handleSave} onDiscard={discardDraft} onEdit={editDraft} />
             ) : (
               <div className="grid gap-8 lg:grid-cols-[1.5fr_1fr]">
                 <div>
@@ -187,7 +188,7 @@ const DashboardPage = () => {
             </span>
             <div>
               <h2 className="text-3xl font-extrabold">Make your first quiz</h2>
-              <p className="hint mt-2 max-w-[52ch] text-lg">Give the AI a topic, or your own notes or a PDF. You review every question before anyone plays it. Press the purple button at the top to begin.</p>
+              <p className="hint mt-2 max-w-[52ch] text-lg">Give the AI a topic, or your own notes or a PDF. You review every question before anyone plays it. Or write every question yourself, with pictures and five kinds of question.</p>
             </div>
           </div>
         ) : (
@@ -215,6 +216,7 @@ const DashboardPage = () => {
                 ) : (
                   <div className="mt-3 flex gap-2">
                     <button onClick={() => handleViewQuiz(quiz.id)} aria-label={`View questions of ${quiz.title}`} className="btn btn-quiet flex-1"><Eye aria-hidden="true" size={17} />View</button>
+                    <button onClick={() => void handleDuplicate(quiz.id)} aria-label={`Duplicate ${quiz.title}`} title="Duplicate" className="btn btn-quiet"><Copy aria-hidden="true" size={17} /></button>
                     <button onClick={() => setArchiving(quiz.id)} aria-label={`Archive ${quiz.title}`} className="btn btn-quiet flex-1"><Archive aria-hidden="true" size={17} />Archive</button>
                   </div>
                 )}

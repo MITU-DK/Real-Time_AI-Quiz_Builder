@@ -1,4 +1,5 @@
 import { GameSocket } from '../types';
+import { fitsAnAnswer } from '../schemas/quizValidation';
 import { isReaction } from '../config/reactions';
 
 const limits = new Map(Object.entries({
@@ -34,7 +35,7 @@ export function validateEvents(socket: GameSocket) {
         Number.isSafeInteger(payload.teamIndex) && payload.teamIndex >= 0 && payload.teamIndex <= 3; break;
       case 'send_reaction': valid &&= isReaction(payload.emoji); break;
       case 'submit_answer': valid &&= Number.isSafeInteger(payload.questionIndex) && payload.questionIndex >= 0 &&
-        [0, 1, 2, 3].includes(payload.selectedOptionIndex); break;
+        fitsAnAnswer(payload); break;
     }
     const argsValid = extra.length === 0 || (event === 'submit_answer' && extra.length === 1 && typeof extra[0] === 'function');
     if (valid && argsValid) next();

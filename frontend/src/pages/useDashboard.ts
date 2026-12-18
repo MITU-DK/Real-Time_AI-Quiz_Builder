@@ -1,6 +1,6 @@
 import { useState, useEffect, useReducer, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { errorMessage, getMyQuizzes, startGeneration, startMaterialGeneration, getJob, saveQuiz, hostGame, deleteQuiz, listSessions } from '../services/api';
+import { errorMessage, getMyQuizzes, startGeneration, startMaterialGeneration, getJob, saveQuiz, hostGame, deleteQuiz, duplicateQuiz, listSessions } from '../services/api';
 import { useAuthStore } from '../store/useAuthStore';
 import { waitForDraft } from '../services/generation';
 import { checkMaterialInput } from '../services/material';
@@ -22,6 +22,7 @@ export const useDashboard = () => {
   const [hostingQuizId, setHostingQuizId] = useState<number | null>(null);
   // A ref, not state, closes the gap between two clicks inside one render: the second click sees the lock immediately.
   const hostingLock = useRef(false);
+  const duplicating = useRef(false);
   // Each generation gets a number and its own abort controller. Cancel, Discard and leaving the page abort the poll, and
   // a result that arrives for an older number is ignored, so a discarded draft can never come back.
   const run = useRef(0);
@@ -126,12 +127,10 @@ export const useDashboard = () => {
     setSaving(true);
     setError('');
     try {
-      // Only the fields the API stores: the review form also carries the source passage, which is for the host's eyes.
-      const questions = reviewed.questions.map(({ question_text, options, correct_option_index, explanation }) => ({
-        question_text, options, correct_option_index, explanation, time_limit_seconds: reviewed.time_limit_seconds, points: reviewed.points,
-      }));
       // A quiz made from material has no topic, so its title stands in for it.
-      const response = await saveQuiz(reviewed.quiz_title, gen.topic.trim() || reviewed.quiz_title, reviewed.quiz_difficulty, questions);
+      const response = await saveQuiz({
+        title: reviewed.quiz_title, topic: gen.topic.trim() || reviewed.quiz_title, difficulty: reviewed.quiz_difficulty, questions: reviewed.questions,
+      });
       stopPolling();
       dispatch({ type: 'saved' });
       setQuizzes((prev) => [response.quiz, ...prev]);
@@ -172,6 +171,19 @@ export const useDashboard = () => {
     }
   };
 
+  // The copy opens straight away, because making one is almost always the first step of changing it.
+  const handleDuplicate = async (quizId: number) => {
+    if (duplicating.current) return;
+    duplicating.current = true;
+    try {
+      navigate(`/quiz/${(await duplicateQuiz(quizId)).quiz.id}`);
+    } catch (err) {
+      setError(errorMessage(err, 'Could not duplicate the quiz.'));
+    } finally {
+      duplicating.current = false;
+    }
+  };
+
   const handleViewResults = (e: React.FormEvent) => {
     e.preventDefault();
     const pin = resultsPin.trim();
@@ -198,6 +210,9 @@ export const useDashboard = () => {
     handleSave,
     handleHost,
     handleDelete,
+    handleDuplicate,
+    handleWrite: () => navigate('/quiz/new'),
+    hasUnfinishedQuiz: userId !== undefined && loadDraft(sessionStorage, userId, 'new') !== null,
     handleViewQuiz,
     handleLogout,
     resultsPin,

@@ -4,9 +4,10 @@ import {
   answerQuestion, clearAttemptToken, getAssignmentInfo, getAttempt, joinErrorMessage, loadAttemptToken,
   saveAttemptToken, startAttempt,
 } from '../services/assignmentApi';
-import type { AssignmentInfo, AttemptAnswerResult, AttemptState } from '../types';
+import { describeKey } from '../services/answers';
+import type { AssignmentInfo, AttemptAnswerResult, AttemptState, PlayerAnswer } from '../types';
 
-export type Feedback = { kind: 'right' | 'wrong' | 'late'; points: number; correctOptionIndex?: number };
+export type Feedback = { kind: 'right' | 'wrong' | 'late'; points: number; rightAnswer?: string | null };
 
 // Drives one student's homework attempt. The server owns the clock: msLeft arrives with each question and only
 // counts down locally for display; when it reaches zero the state is fetched again and the server moves on.
@@ -84,13 +85,16 @@ export const useAssignmentPlay = (code: string) => {
     }
   };
 
-  const answer = async (optionIndex: number) => {
+  const answer = async (given: PlayerAnswer) => {
     if (!state?.question || !token.current || pending) return;
+    const { question } = state;
     setPending(true);
+    setFormError('');
     try {
-      const result: AttemptAnswerResult = await answerQuestion(code, token.current, state.question.index, optionIndex);
+      const result: AttemptAnswerResult = await answerQuestion(code, token.current, question.index, given);
       if (result.status === 'accepted') {
-        setFeedback({ kind: result.correct ? 'right' : 'wrong', points: result.pointsAwarded ?? 0, correctOptionIndex: result.correctOptionIndex });
+        setFeedback({ kind: result.correct ? 'right' : 'wrong', points: result.pointsAwarded ?? 0,
+          rightAnswer: describeKey(question.type, question.options, result.correctOptionIndex ?? null, result.correctAnswer ?? null) });
       } else if (result.status === 'late') {
         setFeedback({ kind: 'late', points: 0 });
       }
