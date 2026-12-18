@@ -5,3 +5,4 @@ export * from './deleteQuiz';
 export * from './updateQuiz';
 export * from './generateQuiz';
 
+export * from './generateFromMaterial';

@@ -46,9 +46,12 @@ test('versioned migrations upgrade an existing installation and enforce option s
     assert.ok(tables.rows.some(row => row.table_name === name), `missing table ${name}`);
   }
   const allColumns = await db.query("SELECT table_name || '.' || column_name AS name FROM information_schema.columns WHERE table_schema = $1", [schema]);
-  for (const name of ['game_sessions.team_count', 'participants.team_index', 'responses.streak', 'responses.streak_bonus']) {
+  for (const name of ['game_sessions.team_count', 'participants.team_index', 'responses.streak', 'responses.streak_bonus', 'questions.explanation', 'game_sessions.weak_spots_summary', 'game_sessions.weak_spots_at']) {
     assert.ok(allColumns.rows.some(row => row.name === name), `missing column ${name}`);
   }
+  // An explanation is capped at 500 characters by the database as well.
+  await assert.rejects(db.query("UPDATE questions SET explanation = $1 WHERE question_text = 'Q'", ['x'.repeat(501)]), { code: '23514' });
+  await db.query("UPDATE questions SET explanation = $1 WHERE question_text = 'Q'", ['x'.repeat(500)]);
   // The pre-existing row survives the upgrade untouched.
   assert.equal((await db.query("SELECT 1 FROM questions WHERE question_text = 'Old'")).rowCount, 1);
 });

@@ -20,6 +20,7 @@ export interface CreateQuestionInput {
   correct_option_index: 0 | 1 | 2 | 3;
   time_limit_seconds?: 10 | 20 | 30;
   points?: 100 | 200 | 500 | 1000;
+  explanation?: string | null; // up to 500 characters; empty means none
 }
 
 export interface CreateQuizRequestBody {

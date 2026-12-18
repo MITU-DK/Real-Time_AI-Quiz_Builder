@@ -102,6 +102,54 @@ paths:
                 type: object
                 properties: { error: { type: string }, jobId: { type: string } }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/quizzes/generate-from-material:
+    post:
+      tags: [Quizzes]
+      summary: Start generating a quiz draft from your own material
+      description: |
+        Send a PDF or text file (`file`) **or** pasted text (`text`), as `multipart/form-data`. Files can be at most
+        5 MB and 30 pages; the text must have at least 100 and at most 100 000 characters. The type is decided by the
+        file's content, not its name. Uploads are held in memory only and are not kept: the text is removed from the job
+        as soon as it ends. Each question in the finished draft has a `source_snippet`, a passage of the material that
+        really appears in it, or `null` when the model's quote could not be found.
+        Uses the same queue, one-job-per-host rule and rate limit as `POST /api/quizzes/generate`; poll
+        `GET /api/jobs/{id}` for the draft.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [difficulty]
+              properties:
+                file: { type: string, format: binary, description: A PDF, .txt or .md file. Send this or `text`. }
+                text: { type: string, description: Pasted material. Send this or `file`. }
+                difficulty: { $ref: '#/components/schemas/Difficulty' }
+                numQuestions: { type: string, pattern: '^[0-9]{1,2}$', description: 1 to 20, default: '5' }
+      responses:
+        '202': { description: Job queued, content: { application/json: { schema: { type: object, required: [jobId], properties: { jobId: { type: string } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: A generation is already running for this host
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { error: { type: string }, jobId: { type: string } }
+        '413': { description: The file is larger than 5 MB, content: { application/json: { schema: { type: object, properties: { error: { type: string } } } } } }
+        '422':
+          description: The material cannot be used (scanned or empty PDF, too many pages, too long, too short, unreadable or unsupported file)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: { type: string }
+                  code: { type: string, enum: [no_text, too_many_pages, too_long, unreadable, unsupported] }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/quizzes:
     get:
       tags: [Quizzes]
@@ -277,6 +325,43 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: The game has not finished yet, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/game/{pin}/summary:
+    post:
+      tags: [Games]
+      summary: Write (or fetch) an AI summary of what the class struggled with
+      description: |
+        For a finished game of the logged-in host. The AI receives only the question text and plain counts per question
+        (answered, correct, how many picked each option, which option was correct), never a nickname or other player data,
+        and returns three short bullet points. The first call writes and stores them; later calls return the stored ones
+        (`cached: true`) until `regenerate` is `true`. One summary is written at a time per game. Limited to 10 requests
+        per 5 minutes per IP address.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pin, in: path, required: true, schema: { type: string, pattern: '^[0-9]{6}$' } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { regenerate: { type: boolean, default: false } } }
+      responses:
+        '200':
+          description: The summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bullets, generatedAt, cached]
+                properties:
+                  bullets: { type: array, items: { type: string }, minItems: 3, maxItems: 3 }
+                  generatedAt: { type: string, format: date-time }
+                  cached: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: The game has not finished, or a summary is already being written, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: Nobody answered any question, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { description: The AI provider could not write the summary; any earlier summary is kept, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/a/{code}:
     get:
       tags: [Homework]
@@ -466,6 +551,7 @@ components:
         correct_option_index: { type: integer, minimum: 0, maximum: 3 }
         time_limit_seconds: { type: integer, enum: [10, 20, 30] }
         points: { type: integer, enum: [100, 200, 500, 1000] }
+        explanation: { type: string, nullable: true, maxLength: 500, description: Why the answer is right. Players see it after the round. Empty or null means none; leaving it out of an edit keeps the stored one. }
     QuestionEdit:
       allOf:
         - $ref: '#/components/schemas/QuestionInput'
@@ -553,6 +639,13 @@ components:
               finalRank: { type: integer, nullable: true }
               correctAnswers: { type: integer }
               answered: { type: integer }
+        summary:
+          type: object
+          nullable: true
+          description: The AI weak-spots summary written earlier for this game (`POST /api/game/{pin}/summary`), or null.
+          properties:
+            bullets: { type: array, items: { type: string }, minItems: 3, maxItems: 3 }
+            generatedAt: { type: string, format: date-time }
     Readiness:
       type: object
       properties: { status: { type: string, enum: [ready, unavailable] }, postgres: { type: string, enum: [up, down] }, redis: { type: string, enum: [up, down] } }

@@ -8,7 +8,8 @@ test('generated questions match the supported storage and editor format', () => 
   const draft = { quiz_title: 'Quiz', quiz_difficulty: 'easy', time_limit_seconds: 10, points: 200,
     questions: [{ question_text: 'Which?', options: ['A','B','C','D'], correct_option_index: 0 }] };
   const parse = value => validateDraft(JSON.stringify(value), 1, 'easy');
-  assert.deepEqual(parse(draft), draft);
+  // Every question comes back with an explanation field; null when the model gave none.
+  assert.deepEqual(parse(draft), { ...draft, questions: [{ ...draft.questions[0], explanation: null }] });
   for (const overrides of [{ points: -1 }, { time_limit_seconds: 45 }, { questions: [] },
     { questions: [null] }, { questions: [{ ...draft.questions[0], options: ['A','B','C',' '] }] }]) {
     assert.throws(() => parse({ ...draft, ...overrides }));

@@ -9,7 +9,7 @@ export async function restoreGame(socket: GameSocket, sessionId: number, pin: st
   const online = await redis.hkeys(presenceKey(pin));
   const result = await pool.query(
     `SELECT gs.status, gs.phase, gs.due_at, gs.team_count, q.question_order, q.question_text, q.options,
-            q.time_limit_seconds, q.points, q.correct_option_index,
+            q.time_limit_seconds, q.points, q.correct_option_index, q.explanation,
             (SELECT selected_option_index FROM responses WHERE participant_id = $2 AND question_id = q.id) AS choice,
             (SELECT COUNT(*)::int FROM responses WHERE session_id = gs.id AND question_id = q.id) AS answers,
             (SELECT COALESCE(json_agg(board ORDER BY board.score DESC, board."playerId"::text COLLATE "C" DESC), '[]')
@@ -35,6 +35,8 @@ export async function restoreGame(socket: GameSocket, sessionId: number, pin: st
     phase, players, question, answerCount: game.answers, myAnswer: game.choice,
     myScore: standings.find(entry => entry.playerId === playerId)?.score ?? 0,
     correctOptionIndex: phase === 'results' ? game.correct_option_index : null,
+    // Like the answer key, the explanation is only sent once the round has closed.
+    explanation: phase === 'results' ? game.explanation : null,
     leaderboard: phase === 'results' || phase === 'game_over' ? standings : [],
     teamCount: game.team_count,
     assignments: standings.filter(row => row.teamIndex !== null).map(row => ({ playerId: row.playerId, teamIndex: row.teamIndex! })),

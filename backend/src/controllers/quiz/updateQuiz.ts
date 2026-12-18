@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import pool from "../../db/pool";
 import { logger } from "../../services/logger";
 import { parseId } from "../../schemas/params";
-import { validText, validQuestion } from "../../schemas/quizValidation";
+import { validText, validQuestion, cleanExplanation } from "../../schemas/quizValidation";
 
 // PUT /api/quizzes/:id
 // Corrects a quiz's title and the text, options and answer key of its existing questions. Questions keep
@@ -59,9 +59,12 @@ export const updateQuiz = async (req: Request, res: Response): Promise<void> => 
 
     for (const q of questions) {
       await client.query(
-        `UPDATE questions SET question_text = $1, options = $2::jsonb, correct_option_index = $3
+        // An edit that does not mention the explanation leaves it as it is; sending null or "" clears it.
+        `UPDATE questions SET question_text = $1, options = $2::jsonb, correct_option_index = $3,
+           explanation = CASE WHEN $6::boolean THEN $7 ELSE explanation END
          WHERE id = $4 AND quiz_id = $5`,
-        [q.question_text, JSON.stringify(q.options), q.correct_option_index, q.id, quizId]);
+        [q.question_text, JSON.stringify(q.options), q.correct_option_index, q.id, quizId,
+         q.explanation !== undefined, cleanExplanation(q.explanation)]);
     }
     await client.query("UPDATE quizzes SET title = $1, updated_at = NOW() WHERE id = $2", [title, quizId]);
     await client.query("COMMIT");
