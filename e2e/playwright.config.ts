@@ -3,6 +3,10 @@ import { defineConfig } from '@playwright/test';
 // The backend and the frontend are started here, against the PostgreSQL and Redis named by the environment
 // (POSTGRES_*, REDIS_*, JWT_SECRET). `run-local.sh` sets those up for a laptop; CI provides service containers.
 // E2E_USE_SYSTEM_CHROME=1 uses the Chrome already installed instead of downloading Playwright's Chromium.
+// The ports default to 3001 and 5173. Set E2E_API_PORT / E2E_WEB_PORT to run beside dev servers that already use them.
+const API_PORT = process.env.E2E_API_PORT || '3001';
+const WEB_PORT = process.env.E2E_WEB_PORT || '5173';
+
 export default defineConfig({
   testDir: './tests',
   timeout: 180_000,
@@ -12,7 +16,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: `http://localhost:${WEB_PORT}`,
     actionTimeout: 20_000,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
@@ -21,16 +25,17 @@ export default defineConfig({
   webServer: [
     {
       command: 'node ../backend/dist/server.js',
-      url: 'http://localhost:3001/ready',
+      url: `http://localhost:${API_PORT}/ready`,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
-      env: { ...process.env as Record<string, string>, PORT: '3001', RATE_LIMIT_STORE: 'memory' },
+      env: { ...process.env as Record<string, string>, PORT: API_PORT, RATE_LIMIT_STORE: 'memory', FRONTEND_ORIGIN: `http://localhost:${WEB_PORT}` },
     },
     {
-      command: 'npm --prefix ../frontend run dev -- --port 5173 --strictPort',
-      url: 'http://localhost:5173',
+      command: `npm --prefix ../frontend run dev -- --port ${WEB_PORT} --strictPort`,
+      url: `http://localhost:${WEB_PORT}`,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
+      env: { ...process.env as Record<string, string>, VITE_API_URL: `http://localhost:${API_PORT}/api`, VITE_SOCKET_URL: `http://localhost:${API_PORT}/game` },
     },
   ],
 });

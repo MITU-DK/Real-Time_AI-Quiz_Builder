@@ -207,9 +207,9 @@ Playwright in CI: a host signs in, creates a quiz (AI mocked), two browser playe
 | B3 Team mode | Done 2026-12-18 (uncommitted). Migration 005, lobby events, averages in events/snapshots/results, UI, E2E |
 | B4 Live extras | Done 2026-12-18 (uncommitted). Streak bonus, reactions, projector view, E2E |
 | B5 E2E tests | Done 2026-12-18 (uncommitted). Playwright full game + CI job; passes locally (full game, homework, live extras), CI run not yet seen |
-| C1 Quiz from material | Not started |
-| C2 Explanations | Not started |
-| C3 Weak-spots summary | Not started |
+| C1 Quiz from material | Done 2026-12-18 (uncommitted). Upload/paste, PDF + text extraction, chunking, verified snippets, review UI, E2E |
+| C2 Explanations | Done 2026-12-18 (uncommitted). Migration 006, generation, review + editor, question_end + reconnect, E2E |
+| C3 Weak-spots summary | Done 2026-12-18 (uncommitted). Counts-only prompt, cached per game, lock + limiter, report button, E2E (AI faked in the browser) |
 
 ## Left to the builder
 
@@ -217,10 +217,11 @@ Playwright in CI: a host signs in, creates a quiz (AI mocked), two browser playe
 - nginx configuration details, and whether a sticky-session fallback is needed if the WebSocket-only assumption fails.
 - Whether job status is pushed over the socket or polled.
 - Chart styling on the report tab.
-- How snippets are matched to questions in C1 (prompting or post-matching).
+- How snippets are matched to questions in C1 (prompting or post-matching). Decided: the model is prompted to quote, then the server verifies each quote against the source and keeps only real ones.
 
 ## Later (not scheduled)
 
 - Student accounts with progress across games.
 - Public quiz library and sharing.
 - Grafana dashboard for the Prometheus metrics.
+- Show the explanation on the host screen / projector view, and in homework feedback (C2 shows it to live players only).

@@ -4,7 +4,7 @@
 
 import type { JobView } from './generation';
 import type {
-  AuthResponse, GameReport, GameResultsResponse, HostGameResponse, Quiz, QuizDraft, QuizEdit, QuizPage, SessionPage,
+  AuthResponse, GameReport, GameResultsResponse, HostGameResponse, Quiz, QuizDraft, QuizEdit, QuizPage, SessionPage, WeakSpotsSummary,
 } from '../types';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
@@ -56,13 +56,17 @@ const handleResponse = async <T>(res: Response): Promise<T> => {
 
 type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal; headers?: Record<string, string> };
 
-export const request = <T>(path: string, { method = 'GET', body, signal, headers }: RequestOptions = {}): Promise<T> =>
-  fetch(`${API_BASE}${path}`, {
+export const request = <T>(path: string, { method = 'GET', body, signal, headers }: RequestOptions = {}): Promise<T> => {
+  const allHeaders: Record<string, string> = { ...(getHeaders() as Record<string, string>), ...headers };
+  // Form data (file uploads) carries its own content type with the multipart boundary; setting one here would break it.
+  if (body instanceof FormData) delete allHeaders['Content-Type'];
+  return fetch(`${API_BASE}${path}`, {
     method,
-    headers: { ...getHeaders(), ...headers },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: allHeaders,
+    body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     signal,
   }).then(res => handleResponse<T>(res));
+};
 
 export type QuizQuestionInput = QuizDraft['questions'][number] & { time_limit_seconds?: number; points?: number };
 
@@ -84,16 +88,29 @@ export const getMe = () => request<AuthResponse['user']>('/auth/me');
 export const getMyQuizzes = (cursor?: number | null) =>
   request<QuizPage>(`/quizzes?limit=24${cursor ? `&cursor=${cursor}` : ''}`);
 
-// Queues a generation job. If this host already has one running the server answers 409 with that job's id,
-// and we simply follow it instead of starting a second.
-export const startGeneration = async (topic: string, difficulty: string, numQuestions: number = 5) => {
+// If this host already has a generation running the server answers 409 with that job's id, and we simply follow it
+// instead of starting a second.
+const followRunningJob = async (queue: () => Promise<{ jobId: string }>) => {
   try {
-    return await request<{ jobId: string }>('/quizzes/generate', { method: 'POST', body: { topic, difficulty, numQuestions } });
+    return await queue();
   } catch (error) {
     const existing = error instanceof ApiError && error.status === 409 ? error.data?.jobId : undefined;
     if (typeof existing === 'string') return { jobId: existing };
     throw error;
   }
+};
+
+export const startGeneration = (topic: string, difficulty: string, numQuestions: number = 5) =>
+  followRunningJob(() => request<{ jobId: string }>('/quizzes/generate', { method: 'POST', body: { topic, difficulty, numQuestions } }));
+
+// A quiz written from the teacher's own file or pasted text (sent as multipart form data).
+export const startMaterialGeneration = (input: { file?: File; text?: string }, difficulty: string, numQuestions: number = 5) => {
+  const form = new FormData();
+  if (input.file) form.append('file', input.file);
+  if (input.text !== undefined) form.append('text', input.text);
+  form.append('difficulty', difficulty);
+  form.append('numQuestions', String(numQuestions));
+  return followRunningJob(() => request<{ jobId: string }>('/quizzes/generate-from-material', { method: 'POST', body: form }));
 };
 
 export const getJob = (jobId: string) => request<JobView>(`/jobs/${encodeURIComponent(jobId)}`);
@@ -115,6 +132,10 @@ export const hostGame = (quizId: number) =>
 
 export const listSessions = (cursor?: number | null) =>
   request<SessionPage>(`/game/sessions?limit=10${cursor ? `&cursor=${cursor}` : ''}`);
+
+// Asks for the AI weak-spots summary of a finished game. The server returns the stored one unless `regenerate` is true.
+export const summarise = (pin: string, regenerate = false) =>
+  request<WeakSpotsSummary & { cached: boolean }>(`/game/${encodeURIComponent(pin)}/summary`, { method: 'POST', body: { regenerate } });
 
 export const getGameReport = (pin: string, signal?: AbortSignal) =>
   request<GameReport>(`/game/${encodeURIComponent(pin)}/report`, { signal });

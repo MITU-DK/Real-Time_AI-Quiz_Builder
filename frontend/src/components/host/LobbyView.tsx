@@ -1,9 +1,13 @@
-// Host: LobbyView 
-// Shown before the game starts. Displays the PIN, player list, and Start button.
+// Host: LobbyView
+// Shown before the game starts: how to join, the PIN, who is in, and the Start button. The projector view shows the
+// same screen without any controls.
 
 import { useNavigate } from 'react-router-dom';
+import { Monitor, X } from 'lucide-react';
 import type { Player } from '../../types';
 import { groupByTeam, teamColor, teamName } from '../../services/liveExtras';
+import Logo from '../shared/Logo';
+import PinTiles from '../shared/PinTiles';
 
 interface LobbyViewProps {
   pin: string;
@@ -22,117 +26,88 @@ const TEAM_CHOICES = [0, 2, 3, 4];
 const LobbyView = ({ pin, players, totalPlayers, teamCount, assignments, readOnly, onStart, onSetTeams, onMovePlayer }: LobbyViewProps) => {
   const navigate = useNavigate();
   const { teams, unassigned } = groupByTeam(players, assignments, teamCount);
+  const joinAddress = `${window.location.host}/play`;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 flex flex-col">
-      {/* Header */}
-      <div className="bg-white/80 backdrop-blur border-b border-slate-100 p-4">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
-          <h1 className="text-xl font-bold text-blue-700 font-[Outfit]">⚡ QuizArena</h1>
-          {!readOnly && (
-            <div className="flex items-center gap-4">
-              <a href={`/host/${pin}/screen`} target="_blank" rel="noopener noreferrer"
-                className="text-sm text-slate-500 hover:text-blue-600 font-medium transition">
-                🖥 Open projector view
-              </a>
-              <button
-                onClick={() => navigate('/dashboard')}
-                className="text-sm text-slate-500 hover:text-blue-600 font-medium transition cursor-pointer flex items-center gap-1"
-              >
-                🏠 Home
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="flex-1 flex flex-col items-center justify-center p-8">
-        {/* Giant PIN */}
-        <div className="bg-white rounded-3xl shadow-2xl shadow-blue-100/50 p-10 text-center mb-8 border border-slate-100 animate-fade-in">
-          <p className="text-sm font-medium text-slate-400 mb-2 uppercase tracking-widest">Game PIN</p>
-          <p className="text-7xl font-extrabold text-blue-700 font-[Outfit] tracking-[0.2em]">{pin}</p>
-          <p className="text-sm text-slate-400 mt-3">Share this PIN with your players</p>
-        </div>
-
-        {/* Player count */}
-        <div className="text-center mb-6">
-          <p className="text-4xl font-bold text-slate-700 font-[Outfit]">{totalPlayers}</p>
-          <p className="text-sm text-slate-400">player{totalPlayers !== 1 ? 's' : ''} joined</p>
-        </div>
-
-        {/* Teams: the host chooses how many; players are dealt out evenly and can be moved */}
+    <div className="live on-ink flex flex-col">
+      <header className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-4 px-6 py-5 sm:px-10">
+        <Logo onInk />
         {!readOnly && (
-          <div role="group" aria-label="Teams" className="mb-6 flex items-center gap-2">
-            <span className="text-sm font-semibold text-slate-600">Teams:</span>
-            {TEAM_CHOICES.map(choice => (
-              <button key={choice} aria-pressed={teamCount === choice} onClick={() => onSetTeams(choice)}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold cursor-pointer border transition ${teamCount === choice ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
-                {choice === 0 ? 'Off' : choice}
-              </button>
-            ))}
-          </div>
+          <a href={`/host/${pin}/screen`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">
+            <Monitor size={17} aria-hidden="true" />Open projector view
+          </a>
         )}
+      </header>
 
-        {teamCount === 0 ? (
-          <div className="flex flex-wrap gap-2 justify-center max-w-2xl mb-8">
-            {players.map((p, i) => (
-              <span
-                key={p.playerId}
-                className="px-4 py-2 bg-white rounded-xl border border-slate-100 shadow-sm text-sm font-medium text-slate-700 animate-slide-up"
-                style={{ animationDelay: `${i * 80}ms` }}
-              >
-                {p.nickname}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <div className="mb-8 grid w-full max-w-4xl grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {teams.map(team => (
-              <section key={team.teamIndex} aria-label={teamName(team.teamIndex)} className={`rounded-2xl border p-3 ${teamColor(team.teamIndex).chip}`}>
-                <h3 className="font-bold">{teamName(team.teamIndex)} <span className="font-normal opacity-80">({team.players.length})</span></h3>
-                <ul className="mt-2 space-y-1">
-                  {team.players.map(p => (
-                    <li key={p.playerId} className="flex items-center justify-between gap-2 rounded-lg bg-white/80 px-2 py-1 text-sm text-slate-700">
-                      <span>{p.nickname}</span>
-                      {!readOnly && (
-                        <select aria-label={`Move ${p.nickname} to another team`} value={team.teamIndex}
-                          onChange={e => onMovePlayer(p.playerId, Number(e.target.value))}
-                          className="rounded border border-slate-200 bg-white text-xs">
-                          {teams.map(t => <option key={t.teamIndex} value={t.teamIndex}>{teamName(t.teamIndex)}</option>)}
-                        </select>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-            {unassigned.length > 0 && (
-              <p className="col-span-full text-center text-sm text-slate-500">
-                Placing {unassigned.map(p => p.nickname).join(', ')}…
-              </p>
+      <div className="mx-auto grid w-full max-w-[1280px] flex-1 gap-10 px-6 pb-8 pt-2 sm:px-10 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-14">
+        {/* How to join: the thing the whole room has to read. */}
+        <section aria-label="How to join" className="flex flex-col justify-center">
+          <p className="font-display text-2xl font-bold text-white/85">Join at <span className="text-sun">{joinAddress}</span></p>
+          <p className="hint mt-1 text-lg">and enter the game PIN</p>
+          <div className="mt-5"><PinTiles value={pin} className="text-[clamp(3rem,7.4vw,6.6rem)]" /></div>
+        </section>
+
+        <section aria-label="Players" className="flex flex-col justify-center">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <h1 className="text-4xl font-extrabold sm:text-5xl">
+              {totalPlayers === 0 ? 'Waiting for players' : `${totalPlayers} player${totalPlayers !== 1 ? 's' : ''} in`}
+            </h1>
+            {!readOnly && (
+              <div role="group" aria-label="Teams" className="flex items-center gap-2">
+                <span className="font-bold">Teams</span>
+                {TEAM_CHOICES.map(choice => (
+                  <button key={choice} aria-pressed={teamCount === choice} onClick={() => onSetTeams(choice)}
+                    className={`min-w-11 rounded-xl border-2 border-white px-3 py-2 font-extrabold transition ${teamCount === choice ? 'bg-white text-ink' : 'hover:bg-white/15'}`}>
+                    {choice === 0 ? 'Off' : choice}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
-        )}
 
-        {/* Action buttons (hidden on the projector view) */}
-        {!readOnly && (
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => navigate('/dashboard')}
-            className="px-8 py-4 bg-white hover:bg-slate-50 text-slate-600 text-lg font-bold rounded-2xl transition-all shadow-md border border-slate-200 hover:border-slate-300 cursor-pointer"
-          >
-            ✕ Cancel
-          </button>
-          <button
-            onClick={onStart}
-            disabled={totalPlayers === 0}
-            className="px-10 py-4 bg-blue-600 hover:bg-blue-700 text-white text-lg font-bold rounded-2xl transition-all shadow-xl shadow-blue-200 hover:shadow-blue-300 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-          >
-            🚀 Start Game
-          </button>
-        </div>
-        )}
+          {teamCount === 0 ? (
+            <ul className="mt-6 flex flex-wrap gap-3">
+              {players.map((p, i) => (
+                <li key={p.playerId} className="animate-pop rounded-full border-[2.5px] border-white bg-white px-5 py-2 text-xl font-extrabold text-ink" style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }}>
+                  {p.nickname}
+                </li>
+              ))}
+              {players.length === 0 && <li className="hint text-lg">Names appear here as people join.</li>}
+            </ul>
+          ) : (
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              {teams.map(team => (
+                <section key={team.teamIndex} aria-label={teamName(team.teamIndex)} className={`rounded-2xl border-2 p-3 ${teamColor(team.teamIndex).chip}`}>
+                  <h3 className="text-lg font-extrabold">{teamName(team.teamIndex)} <span className="font-medium opacity-80">({team.players.length})</span></h3>
+                  <ul className="mt-2 space-y-1.5">
+                    {team.players.map(p => (
+                      <li key={p.playerId} className="flex items-center justify-between gap-2 rounded-xl bg-white/85 px-2.5 py-1.5 font-semibold text-ink">
+                        <span className="truncate">{p.nickname}</span>
+                        {!readOnly && (
+                          <select aria-label={`Move ${p.nickname} to another team`} value={team.teamIndex} onChange={e => onMovePlayer(p.playerId, Number(e.target.value))}
+                            className="rounded-lg border-2 border-ink/30 bg-white px-1 text-sm">
+                            {teams.map(t => <option key={t.teamIndex} value={t.teamIndex}>{teamName(t.teamIndex)}</option>)}
+                          </select>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+              {unassigned.length > 0 && <p className="hint col-span-full text-sm">Placing {unassigned.map(p => p.nickname).join(', ')}…</p>}
+            </div>
+          )}
+        </section>
       </div>
+
+      {!readOnly && (
+        <footer className="sticky bottom-0 border-t-[2.5px] border-white/20 bg-ink/95 px-6 py-4 backdrop-blur sm:px-10">
+          <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-4">
+            <button onClick={() => navigate('/dashboard')} className="btn btn-ghost"><X size={17} aria-hidden="true" />Cancel</button>
+            <button onClick={onStart} disabled={totalPlayers === 0} className="btn btn-sun btn-big !border-white">Start game</button>
+          </div>
+        </footer>
+      )}
     </div>
   );
 };

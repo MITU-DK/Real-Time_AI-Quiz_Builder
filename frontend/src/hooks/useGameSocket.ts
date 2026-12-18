@@ -66,6 +66,7 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
         isLocked: false,
         answerCount: 0,
         correctOptionIndex: null,
+        explanation: null,
       });
     });
 
@@ -83,6 +84,7 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
       useGameStore.setState({
         phase: 'results', pending: false, error: '',
         correctOptionIndex: data.correctOptionIndex,
+        explanation: data.explanation ?? null,
         leaderboard: data.leaderboard,
         teams: data.teams,
         myScore: myEntry?.score ?? useGameStore.getState().myScore,
@@ -126,7 +128,7 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
         phase: data.phase, pending: false, error: '', players: data.players, totalPlayers: data.players.length,
         currentQuestion: data.question, tDeadline: data.question?.tDeadline ?? 0,
         myAnswer: data.myAnswer, isLocked: data.myAnswer !== null, myScore: data.myScore,
-        answerCount: data.answerCount, correctOptionIndex: data.correctOptionIndex,
+        answerCount: data.answerCount, correctOptionIndex: data.correctOptionIndex, explanation: data.explanation ?? null,
         leaderboard: data.leaderboard, finalLeaderboard: data.phase === 'game_over' ? data.leaderboard : [],
         teamCount: data.teamCount, teams: data.teams,
         assignments: Object.fromEntries(data.assignments.map(a => [a.playerId, a.teamIndex])),

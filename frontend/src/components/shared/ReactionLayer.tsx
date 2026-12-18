@@ -30,7 +30,7 @@ const ReactionLayer = () => {
       {items.map(item => (
         <div key={item.id} data-testid="reaction" className="animate-float-up absolute bottom-4 text-center" style={{ left: `${item.left}%` }}>
           <div className="text-5xl">{item.emoji}</div>
-          <div className="text-xs font-semibold text-slate-600">{item.nickname}</div>
+          <div className="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-ink">{item.nickname}</div>
         </div>
       ))}
     </div>

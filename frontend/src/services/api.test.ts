@@ -78,4 +78,24 @@ describe('session hydration', () => {
     expect(state.isAuthenticated).toBe(false);
     expect(store.has('token')).toBe(false);
   });
+
+  it('sends form data as it is, without a JSON content type, and follows a running job on 409', async () => {
+    store.set('token', 'abc');
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'busy', jobId: 'j9' }), { status: 409 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ jobId: 'j1' }), { status: 202 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { startMaterialGeneration } = await import('./api');
+    expect(await startMaterialGeneration({ text: 'pasted' }, 'easy', 3)).toEqual({ jobId: 'j9' });
+    expect(await startMaterialGeneration({ file: new File(['x'], 'a.txt') }, 'hard', 7)).toEqual({ jobId: 'j1' });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toMatch(/\/quizzes\/generate-from-material$/);
+    expect(init.body).toBeInstanceOf(FormData);
+    const form = init.body as FormData;
+    expect([form.get('text'), form.get('difficulty'), form.get('numQuestions')]).toEqual(['pasted', 'easy', '3']);
+    const headers = init.headers as Record<string, string>;
+    expect(headers['Content-Type']).toBeUndefined();
+    expect(headers.Authorization).toBe('Bearer abc');
+    expect(((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body as FormData).get('file')).toBeInstanceOf(File);
+  });
 });

@@ -23,8 +23,8 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
 function GameScreen({ children, back }: { children: React.ReactNode; back: string }) {
   const error = useGameStore(state => state.error);
-  return <><PhaseAnnouncer />{error && <div role="alert" className="fixed top-2 inset-x-2 z-50 mx-auto max-w-lg rounded bg-white p-3 shadow">
-    {error} <Link className="underline" to={back}>Leave game</Link>
+  return <><PhaseAnnouncer />{error && <div role="alert" className="fixed inset-x-3 top-3 z-50 mx-auto max-w-lg rounded-2xl border-[2.5px] border-ink bg-white p-4 font-semibold shadow-hard">
+    {error} <Link className="font-extrabold text-brand-600 underline" to={back}>Leave game</Link>
   </div>}{children}</>;
 }
 

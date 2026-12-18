@@ -6,6 +6,7 @@ import { useSyncTimer } from '../hooks/useSyncTimer';
 import { useGameSocket } from '../hooks/useGameSocket';
 import { useCountdown } from '../hooks/useCountdown';
 import { streakMessage } from '../services/liveExtras';
+import { explanationText } from '../services/explanation';
 
 export const usePlayerGame = () => {
   const { pin } = useParams<{ pin: string }>();
@@ -17,6 +18,7 @@ export const usePlayerGame = () => {
   const pending = useGameStore(s => s.pending);
   const isLocked = useGameStore((s) => s.isLocked);
   const correctOptionIndex = useGameStore((s) => s.correctOptionIndex);
+  const explanation = explanationText(useGameStore((s) => s.explanation));
   const myScore = useGameStore((s) => s.myScore);
   const myNickname = useGameStore((s) => s.myNickname);
   const myPlayerId = useGameStore((s) => s.myPlayerId);
@@ -109,6 +111,7 @@ export const usePlayerGame = () => {
     countdown,
     teams,
     myTeamIndex,
-    streakText
+    streakText,
+    explanation
   };
 };

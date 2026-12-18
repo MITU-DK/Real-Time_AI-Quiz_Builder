@@ -31,7 +31,7 @@ test('teams, streak bonus, reactions and the projector view work in a live game'
   await screen.goto(`/host/${pin}/screen`);
   await expect(screen.getByText(pin)).toBeVisible();
   await expect(screen.getByRole('region', { name: 'Team 1' })).toContainText('Team 1 (2)');
-  await expect(screen.getByRole('button', { name: /Start Game/ })).toHaveCount(0);
+  await expect(screen.getByRole('button', { name: /Start game/i })).toHaveCount(0);
   await expect(screen.getByRole('group', { name: 'Teams' })).toHaveCount(0);
 
   // A reaction from a player floats on both host screens.
@@ -39,7 +39,7 @@ test('teams, streak bonus, reactions and the projector view work in a live game'
   await expect(page.getByTestId('reaction').first()).toContainText('🔥');
   await expect(screen.getByTestId('reaction').first()).toContainText('Ann');
 
-  await page.getByRole('button', { name: /Start Game/ }).click();
+  await page.getByRole('button', { name: /Start game/i }).click();
 
   // Question 1: Ann and Cy right, Bo wrong. Question 2: all right. Question 3: Ann and Bo right, Cy wrong.
   await expect(screen.getByText('Colour of the sky?')).toBeVisible();

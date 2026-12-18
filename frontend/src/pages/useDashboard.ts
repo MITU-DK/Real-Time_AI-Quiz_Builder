@@ -1,8 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useReducer, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { errorMessage, getMyQuizzes, startGeneration, getJob, saveQuiz, hostGame, deleteQuiz, listSessions } from '../services/api';
+import { errorMessage, getMyQuizzes, startGeneration, startMaterialGeneration, getJob, saveQuiz, hostGame, deleteQuiz, listSessions } from '../services/api';
 import { useAuthStore } from '../store/useAuthStore';
 import { waitForDraft } from '../services/generation';
+import { checkMaterialInput } from '../services/material';
+import { clearDraft, generatorReducer, initialGenerator, loadDraft, saveDraft } from '../services/generator';
 import type { Quiz, QuizDraft, SessionSummary } from '../types';
 
 export const useDashboard = () => {
@@ -13,27 +15,33 @@ export const useDashboard = () => {
   const [loadingMore, setLoadingMore] = useState(false);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionsCursor, setSessionsCursor] = useState<number | null>(null);
-  const [generating, setGenerating] = useState(false);
-  const [generationStatus, setGenerationStatus] = useState<'idle' | 'queued' | 'running' | 'failed'>('idle');
-  const [draft, setDraft] = useState<QuizDraft | null>(null);
-  const [topic, setTopic] = useState('');
-  const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('easy');
-  const [numQuestions, setNumQuestions] = useState(5);
-  const [showGenerator, setShowGenerator] = useState(false);
+  const [gen, dispatch] = useReducer(generatorReducer, initialGenerator);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [resultsPin, setResultsPin] = useState('');
   const [hostingQuizId, setHostingQuizId] = useState<number | null>(null);
   // A ref, not state, closes the gap between two clicks inside one render: the second click sees the lock immediately.
   const hostingLock = useRef(false);
-  // Aborted when the page unmounts, so a generation poll stops instead of updating a page that is gone.
-  const leaving = useRef(new AbortController());
-  useEffect(() => {
-    const controller = new AbortController();
-    leaving.current = controller;
-    return () => controller.abort();
-  }, []);
+  // Each generation gets a number and its own abort controller. Cancel, Discard and leaving the page abort the poll, and
+  // a result that arrives for an older number is ignored, so a discarded draft can never come back.
+  const run = useRef(0);
+  const polling = useRef<AbortController | null>(null);
+  useEffect(() => () => { run.current += 1; polling.current?.abort(); }, []);
+  const stopPolling = () => { run.current += 1; polling.current?.abort(); polling.current = null; };
 
   const user = useAuthStore((s) => s.user);
+  const userId = user?.id;
+  // An unsaved draft survives a refresh (it cost an AI call) and is kept per user and per tab.
+  useEffect(() => {
+    if (userId === undefined) return;
+    const saved = loadDraft(sessionStorage, userId);
+    if (saved) dispatch({ type: 'restore', draft: saved.draft, topic: saved.topic });
+  }, [userId]);
+  useEffect(() => {
+    if (userId === undefined) return;
+    if (gen.draft) saveDraft(sessionStorage, userId, { draft: gen.draft, topic: gen.topic });
+    else clearDraft(sessionStorage, userId);
+  }, [userId, gen.draft, gen.topic]);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
 
@@ -82,42 +90,56 @@ export const useDashboard = () => {
   };
 
   const handleGenerate = async () => {
-    if (!topic.trim()) return;
-    setGenerating(true);
-    setGenerationStatus('queued');
-    setError('');
-
+    if (gen.status === 'queued' || gen.status === 'running') return;
+    if (gen.source === 'topic' && !gen.topic.trim()) return;
+    if (gen.source === 'material') {
+      const problem = checkMaterialInput({ file: gen.materialFile ?? undefined, text: gen.materialText });
+      if (problem) { dispatch({ type: 'failed', message: problem }); return; }
+    }
+    stopPolling();
+    const mine = run.current;
+    const controller = new AbortController();
+    polling.current = controller;
+    dispatch({ type: 'started' });
     try {
-      setDraft(await waitForDraft(
-        () => startGeneration(topic, difficulty, numQuestions), getJob,
-        { onStatus: setGenerationStatus, signal: leaving.current.signal }));
-      setGenerationStatus('idle');
+      const draft = await waitForDraft(
+        () => gen.source === 'material'
+          ? startMaterialGeneration(gen.materialFile ? { file: gen.materialFile } : { text: gen.materialText }, gen.difficulty, gen.numQuestions)
+          : startGeneration(gen.topic, gen.difficulty, gen.numQuestions),
+        getJob,
+        { onStatus: (status) => { if (run.current === mine) dispatch({ type: 'status', status }); }, signal: controller.signal });
+      dispatch({ type: 'generated', draft, run: mine, currentRun: run.current });
     } catch (err) {
-      if (leaving.current.signal.aborted) return;
-      setGenerationStatus('failed');
-      setError(errorMessage(err, 'Could not generate a quiz.'));
-    } finally {
-      setGenerating(false);
+      if (run.current !== mine || controller.signal.aborted) return;
+      dispatch({ type: 'failed', message: errorMessage(err, 'Could not generate a quiz.') });
     }
   };
 
+  // Every edit the host makes in the review form is kept, so closing the panel and coming back loses nothing.
+  const editDraft = (draft: QuizDraft) => dispatch({ type: 'edit', draft });
+  const cancelGeneration = () => { stopPolling(); dispatch({ type: 'cancel' }); };
+  const discardDraft = () => { stopPolling(); dispatch({ type: 'discard' }); setError(''); };
+  const openGenerator = () => { setError(''); dispatch({ type: 'open' }); };
+  const closeGenerator = () => { setError(''); dispatch({ type: 'close' }); };
+
   const handleSave = async (reviewed: QuizDraft) => {
-    setGenerating(true);
+    setSaving(true);
     setError('');
     try {
-      const questions = reviewed.questions.map(q => ({
-        ...q, time_limit_seconds: reviewed.time_limit_seconds, points: reviewed.points,
+      // Only the fields the API stores: the review form also carries the source passage, which is for the host's eyes.
+      const questions = reviewed.questions.map(({ question_text, options, correct_option_index, explanation }) => ({
+        question_text, options, correct_option_index, explanation, time_limit_seconds: reviewed.time_limit_seconds, points: reviewed.points,
       }));
-      const response = await saveQuiz(reviewed.quiz_title, topic, reviewed.quiz_difficulty, questions);
-      setDraft(null);
+      // A quiz made from material has no topic, so its title stands in for it.
+      const response = await saveQuiz(reviewed.quiz_title, gen.topic.trim() || reviewed.quiz_title, reviewed.quiz_difficulty, questions);
+      stopPolling();
+      dispatch({ type: 'saved' });
       setQuizzes((prev) => [response.quiz, ...prev]);
       setTotal((count) => count + 1);
-      setShowGenerator(false);
-      setTopic('');
     } catch (err) {
       setError(errorMessage(err, 'Could not save the quiz.'));
     } finally {
-      setGenerating(false);
+      setSaving(false);
     }
   };
 
@@ -165,19 +187,15 @@ export const useDashboard = () => {
   return {
     quizzes,
     loading,
-    generating, generationStatus,
-    topic,
-    setTopic,
-    difficulty,
-    setDifficulty,
-    numQuestions,
-    setNumQuestions,
-    showGenerator,
-    setShowGenerator,
-    error,
-    setError,
+    gen, dispatch, saving,
+    generating: gen.status === 'queued' || gen.status === 'running',
+    generationStatus: gen.status,
+    handleGenerate, cancelGeneration, discardDraft, editDraft, openGenerator, closeGenerator,
+    // One banner for everything that can go wrong on this page, including a failed generation.
+    error: error || gen.error,
+    setError: (message: string) => { setError(message); if (!message) dispatch({ type: 'dismiss' }); },
     user,
-    handleGenerate, draft, handleSave,
+    handleSave,
     handleHost,
     handleDelete,
     handleViewQuiz,
