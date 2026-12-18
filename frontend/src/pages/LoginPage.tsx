@@ -1,19 +1,22 @@
 import { useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import Logo from '../components/shared/Logo';
 import PinTiles from '../components/shared/PinTiles';
 import { useLogin } from './useLogin';
 
 const LoginPage = () => {
-  const { isRegister, setIsRegister, email, setEmail, password, setPassword, displayName, setDisplayName, error, setError, loading, handleSubmit, navigate } = useLogin();
+  const { isRegister, setIsRegister, email, setEmail, password, setPassword, displayName, setDisplayName, error, setError, loading, handleSubmit, navigate, signedIn, next } = useLogin();
   const [showPassword, setShowPassword] = useState(false);
   const clear = <T,>(set: (value: T) => void) => (value: T) => { set(value); if (error) setError(''); };
+
+  if (signedIn) return <Navigate to={next} replace />;
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
       {/* The arena: what players will see on the big screen. */}
       <section className="on-ink live flex flex-col justify-between gap-12 px-6 py-8 sm:px-12 sm:py-12 lg:min-h-screen">
-        <Logo onInk />
+        <Link to="/" aria-label="QuizArena home" className="self-start"><Logo onInk /></Link>
         <div>
           <p className="font-display text-xl font-semibold text-white/80">Players type this on their phones</p>
           <div className="mt-4"><PinTiles value="482917" className="text-[clamp(3.2rem,9vw,6.5rem)]" /></div>
@@ -26,7 +29,7 @@ const LoginPage = () => {
       <main className="flex items-center justify-center px-6 py-12 sm:px-12">
         <div className="w-full max-w-[420px]">
           <h1 className="text-4xl font-extrabold">{isRegister ? 'Create your teacher account' : 'Welcome back'}</h1>
-          <p className="hint mt-2 text-lg">{isRegister ? 'It takes under a minute.' : 'Sign in to your quizzes.'}</p>
+          <p className="hint mt-2 text-lg">{isRegister ? 'It takes under a minute.' : next === '/dashboard' ? 'Sign in to your quizzes.' : 'Sign in, and you can copy the quiz.'}</p>
 
           <form className="mt-8 space-y-5" onSubmit={handleSubmit} noValidate={false}>
             {error && <div role="alert" className="rounded-2xl border-2 border-bad bg-[#ffe9ec] p-3.5 font-semibold text-bad">{error}</div>}

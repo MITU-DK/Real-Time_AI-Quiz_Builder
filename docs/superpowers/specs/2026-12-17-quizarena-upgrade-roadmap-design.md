@@ -201,6 +201,16 @@ The engine is deep but the product showed one question type, one game and AI-onl
 - **Nobody goes below zero.** A steal locks the victim's row, and only then reads the balance in a new statement, so it sees every theft that finished while it waited. It takes one victim lock at most, so thefts cannot deadlock. Rejected: a stored running score (two thefts can overwrite each other) and serializable transactions with retries (more code for the same guarantee).
 - **New phase `heist`** between a question and its leaderboard, driven by the same scheduler, so a host who drops out or a backend that crashes does not stop it. It ends two seconds after every chest is finished and is skipped when nobody was right.
 
+### D3 decisions
+
+- **Private is the default.** A quiz is public only while `published_at` is set. Every library query starts from that condition and from "not archived", so old versions of a played quiz never appear. Publishing says first what others will see: the questions and the teacher's display name.
+- **The public sees questions without answers.** Students can open the library too. Answers and explanations come with a copy, which needs an account. Anyone can open one, so this keeps honest players honest; it is not a secret.
+- **A copy is a separate quiz.** Later edits by the author do not change it, and it stays when the author makes theirs private. Pictures are shared, not duplicated: a teacher may use a picture they uploaded or one that came with a quiz they copied, and a picture is only cleaned up when no quiz uses it.
+- **PostgreSQL full-text search with a GIN index.** It matches the start of words, all of them, in title or topic, title matches first. No language is assumed, so there is no stemming. Rejected: `ILIKE '%word%'` (cannot use an ordinary index) and a search server (one more service to run for a small list).
+- **Pages continue after the last quiz seen,** not at a row number, so a quiz published meanwhile cannot repeat or hide another.
+- **`/` is now a landing page** with a question to play; signing in moved to `/login`.
+- **Not included:** reporting or moderating what teachers publish. It is needed before opening the site to strangers.
+
 ---
 
 ## How we work (anti-drift rules)
@@ -245,7 +255,8 @@ The engine is deep but the product showed one question type, one game and AI-onl
 | C3 Weak-spots summary | Done 2026-12-18. Counts-only prompt, cached per game, lock + limiter, report button, E2E (AI faked in the browser) |
 | D1 Quiz builder | Done 2026-12-18. Migration 007, five question types graded in SQL, versions of played quizzes, images, one-question AI rewrite, builder UI, E2E |
 | D2 Heist mode | Done 2026-12-18. Migration 008, chests and thefts, `heist` phase, score view, race tests, lobby switch, screens, E2E |
-| D3, D4 | Planned |
+| D3 Public library | Done 2026-12-18. Migration 009, publish, search, preview without answers, copy, landing page, E2E |
+| D4 | Planned |
 
 ## Left to the builder
 

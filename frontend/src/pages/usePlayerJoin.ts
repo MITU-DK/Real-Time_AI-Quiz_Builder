@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { connectSocket, disconnectSocket } from '../services/socket';
 import { useGameStore } from '../store/useGameStore';
 
 interface Registration { playerId: number; nickname: string; pin: string; resumeToken: string }
 
 export const usePlayerJoin = () => {
-  const [pin, setPin] = useState('');
+  const [params] = useSearchParams();
+  const [pin, setPin] = useState(() => (params.get('pin') ?? '').replace(/\D/g, '').slice(0, 6));
   const [nickname, setNickname] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);

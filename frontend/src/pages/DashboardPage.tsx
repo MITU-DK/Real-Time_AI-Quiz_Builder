@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Archive, Copy, Eye, FileUp, PencilLine, Play, RotateCcw, Sparkles, X } from 'lucide-react';
 import DraftReview from '../components/host/DraftReview';
 import AssignHomework from '../components/homework/AssignHomework';
@@ -59,6 +60,7 @@ const DashboardPage = () => {
   return (
     <div className="min-h-screen">
       <TeacherHeader>
+        <Link to="/library" className="rounded-lg px-2 py-2 font-bold underline-offset-4 hover:underline">Library</Link>
         <span className="hidden text-sm font-semibold sm:inline">Hi, {user?.display_name}</span>
         <button onClick={handleLogout} className="btn btn-quiet">Sign out</button>
       </TeacherHeader>
@@ -81,7 +83,7 @@ const DashboardPage = () => {
               <label htmlFor="results-pin" className="sr-only">Game PIN of a past game</label>
               <input id="results-pin" type="text" inputMode="numeric" maxLength={6} placeholder="Past game PIN" value={resultsPin}
                 onChange={(e) => setResultsPin(e.target.value)} className="field w-40 rounded-r-none border-r-0 font-mono" />
-              <button type="submit" disabled={!resultsPin.trim()} className="btn btn-quiet rounded-l-none">Results</button>
+              <button type="submit" disabled={!resultsPin.trim()} className="btn btn-quiet rounded-l-none disabled:!transform-none">Results</button>
             </form>
             <button onClick={handleWrite} className="btn btn-big"><PencilLine aria-hidden="true" size={20} />{hasUnfinishedQuiz ? 'Continue writing' : 'Write a quiz'}</button>
             {!gen.open && <button onClick={openGenerator} className="btn btn-primary btn-big"><Sparkles aria-hidden="true" size={20} />Generate quiz with AI</button>}
@@ -189,6 +191,7 @@ const DashboardPage = () => {
             <div>
               <h2 className="text-3xl font-extrabold">Make your first quiz</h2>
               <p className="hint mt-2 max-w-[52ch] text-lg">Give the AI a topic, or your own notes or a PDF. You review every question before anyone plays it. Or write every question yourself, with pictures and five kinds of question.</p>
+              <p className="mt-3 text-lg">In a hurry? <Link to="/library" className="font-bold text-brand-600 underline underline-offset-4">Copy one from the library</Link>.</p>
             </div>
           </div>
         ) : (
@@ -200,7 +203,7 @@ const DashboardPage = () => {
                   <span className={`chip chip-${quiz.difficulty}`}>{quiz.difficulty}</span>
                 </div>
                 <p className="hint mt-1 line-clamp-2">{quiz.topic}</p>
-                <p className="hint mt-auto pt-3 text-sm">Created {new Date(quiz.created_at).toLocaleDateString()}</p>
+                <p className="hint mt-auto pt-3 text-sm">Created {new Date(quiz.created_at).toLocaleDateString()}{quiz.published_at && <span className="chip ml-2 text-ink">In the library</span>}</p>
                 <button onClick={() => handleHost(quiz.id)} disabled={hostingQuizId !== null} aria-label={`Host a game of ${quiz.title}`} className="btn btn-primary btn-big mt-4 w-full">
                   <Play aria-hidden="true" size={20} fill="currentColor" />{hostingQuizId === quiz.id ? 'Creating…' : 'Host a game'}
                 </button>

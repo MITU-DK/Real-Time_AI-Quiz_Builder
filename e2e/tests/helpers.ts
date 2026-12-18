@@ -30,7 +30,7 @@ export async function mockGeneration(page: Page) {
 // A new teacher registers and lands on the dashboard.
 export async function registerHost(page: Page) {
   const stamp = Date.now() + Math.floor(Math.random() * 1000);
-  await page.goto('/');
+  await page.goto('/login');
   await page.getByRole('button', { name: 'Register' }).click();
   await page.getByLabel('Display Name').fill('E2E Host');
   await page.getByLabel('Email').fill(`e2e-${stamp}@example.test`);

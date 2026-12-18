@@ -16,6 +16,7 @@ tags:
   - name: Jobs
   - name: Games
   - name: Homework
+  - name: Library
   - name: Operations
 paths:
   /api/auth/register:
@@ -224,6 +225,60 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { description: The AI could not write a question, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/quizzes/{id}/publication:
+    put:
+      tags: [Library]
+      summary: Publish a quiz in the public library, or take it back
+      description: Publishing shows the questions and the author's display name to anyone, without the answers. Copies others already made are not affected by taking it back.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [published], properties: { published: { type: boolean } } } } }
+      responses:
+        '200': { description: The new state, content: { application/json: { schema: { type: object, properties: { published_at: { type: string, format: date-time, nullable: true } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library:
+    get:
+      tags: [Library]
+      summary: Browse and search published quizzes
+      description: Public. Newest first. A search matches the start of words in the title and topic, all of them, with title matches first.
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: difficulty, in: query, schema: { $ref: '#/components/schemas/Difficulty' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 48, default: 24 } }
+        - { name: cursor, in: query, schema: { type: string }, description: nextCursor of the previous page. }
+      responses:
+        '200': { description: One page, content: { application/json: { schema: { type: object, properties: { quizzes: { type: array, items: { $ref: '#/components/schemas/LibraryQuiz' } }, nextCursor: { type: string, nullable: true } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/library/{id}:
+    get:
+      tags: [Library]
+      summary: One published quiz, without its answers
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: The quiz and its questions. No answer or explanation is included., content: { application/json: { schema: { $ref: '#/components/schemas/LibraryQuiz' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/library/{id}/copy:
+    post:
+      tags: [Library]
+      summary: Copy a published quiz, with its answers, into your own quizzes
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '201': { description: The copy, content: { application/json: { schema: { type: object, properties: { quiz: { $ref: '#/components/schemas/Quiz' } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/quizzes/{id}/duplicate:
     post:
       tags: [Quizzes]
@@ -616,6 +671,21 @@ components:
     AuthResponse:
       type: object
       properties: { token: { type: string }, user: { $ref: '#/components/schemas/User' } }
+    LibraryQuiz:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        topic: { type: string }
+        difficulty: { $ref: '#/components/schemas/Difficulty' }
+        published_at: { type: string, format: date-time }
+        author: { type: string, description: The author's display name. }
+        question_count: { type: integer, description: In lists only. }
+        copies: { type: integer, description: How many other teachers copied it. }
+        questions:
+          type: array
+          description: In a single quiz only.
+          items: { type: object, properties: { id: { type: integer }, type: { $ref: '#/components/schemas/QuestionType' }, question_text: { type: string }, options: { type: array, items: { type: string } }, image_id: { type: string, format: uuid, nullable: true }, time_limit_seconds: { type: integer }, points: { type: integer } } }
     QuestionType: { type: string, enum: [single, true_false, multi, order, text], default: single }
     QuestionInput:
       type: object
@@ -654,6 +724,8 @@ components:
         difficulty: { $ref: '#/components/schemas/Difficulty' }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        published_at: { type: string, format: date-time, nullable: true, description: In the public library since. Null means private. }
+        copied_from: { type: integer, nullable: true, description: The library quiz this one was copied from. }
         questions: { type: array, items: { $ref: '#/components/schemas/Question' } }
     Job:
       type: object

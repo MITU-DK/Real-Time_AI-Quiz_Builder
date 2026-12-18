@@ -7,6 +7,9 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './store/useAuthStore';
 import { useGameStore } from './store/useGameStore';
 import { Link } from 'react-router-dom';
+import LandingPage from './pages/LandingPage';
+import LibraryPage from './pages/LibraryPage';
+import LibraryQuizPage from './pages/LibraryQuizPage';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import HostGamePage from './pages/HostGamePage';
@@ -19,7 +22,7 @@ import NewQuizPage from './pages/NewQuizPage';
 // Protected Route Wrapper 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const isAuth = useAuthStore((s) => s.isAuthenticated);
-  return isAuth ? <>{children}</> : <Navigate to="/" replace />;
+  return isAuth ? <>{children}</> : <Navigate to="/login" replace />;
 };
 
 function GameScreen({ children, back }: { children: React.ReactNode; back: string }) {
@@ -41,7 +44,10 @@ const App = () => {
     <BrowserRouter>
       <Routes>
         {/* --------Public routes-------- */}
-        <Route path="/" element={<LoginPage />} />
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/library" element={<LibraryPage />} />
+        <Route path="/library/:id" element={<LibraryQuizPage />} />
         <Route path="/play" element={<PlayerJoinPage />} />
         <Route path="/a/:code" element={<AssignmentPlayPage />} />
         <Route path="/play/:pin" element={<GameScreen back="/play"><PlayerGamePage /></GameScreen>} />

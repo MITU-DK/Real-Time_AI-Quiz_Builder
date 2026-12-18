@@ -151,8 +151,25 @@ export interface Quiz {
   difficulty: 'easy' | 'medium' | 'hard';
   created_at: string;
   updated_at: string;
+  published_at: string | null;                // in the public library since; null = private
   questions?: QuizRow[];
 }
+
+// A quiz of the public library, as anyone sees it.
+export interface LibraryQuiz {
+  id: number;
+  title: string;
+  topic: string;
+  difficulty: Quiz['difficulty'];
+  published_at: string;
+  author: string;
+  question_count: number;
+  copies: number;
+}
+export interface LibraryPage { quizzes: LibraryQuiz[]; nextCursor: string | null }
+export type LibraryPreview = Omit<LibraryQuiz, 'question_count'> & {
+  questions: Pick<QuizRow, 'id' | 'type' | 'question_text' | 'options' | 'image_id' | 'time_limit_seconds' | 'points'>[];
+};
 
 export interface HostGameResponse {
   message: string;

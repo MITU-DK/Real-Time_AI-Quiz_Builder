@@ -43,6 +43,25 @@ export const imageViewLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// The library is public and searched while typing, so it does not use up the budget a school shares for everything else.
+export const libraryLimiter = rateLimit({
+  ...sharedLimiterOptions('library'),
+  windowMs: 15 * 60 * 1000,
+  max: 900,
+  message: { error: 'Too many searches from this network. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+export const libraryCopyLimiter = rateLimit({
+  ...sharedLimiterOptions('library-copy'),
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: { error: 'Too many copies from this network. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
 const emailOf = (body: unknown) => {

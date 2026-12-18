@@ -192,8 +192,7 @@ export const useDashboard = () => {
   };
 
   const handleLogout = () => {
-    logout();
-    navigate('/');
+    logout(); // the protected route then shows the sign-in page
   };
 
   return {

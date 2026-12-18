@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { ArrowLeft, Pencil } from 'lucide-react';
 import { useQuizDetail } from './useQuizDetail';
 import QuizEditor from '../components/host/QuizEditor';
+import PublishPanel from '../components/host/PublishPanel';
 import TeacherHeader from '../components/shared/TeacherHeader';
 import AnswerList from '../components/host/AnswerList';
 import QuestionImage from '../components/shared/QuestionImage';
 import { TYPE_NAMES } from '../services/quizBuilder';
 
 const QuizDetailPage = () => {
-  const { quiz, loading, error, goBack, editing, setEditing, saving, saveError, saveEdits } = useQuizDetail();
+  const { quiz, loading, error, goBack, editing, setEditing, saving, saveError, saveEdits, setPublishedAt } = useQuizDetail();
   // Cancel and Dashboard both ask before throwing unsaved changes away.
   const [dirty, setDirty] = useState(false);
   const [leaving, setLeaving] = useState<'' | 'editor' | 'page'>('');
@@ -44,6 +45,8 @@ const QuizDetailPage = () => {
               </div>
               {!editing && <button onClick={() => setEditing(true)} className="btn"><Pencil size={17} aria-hidden="true" />Edit quiz</button>}
             </div>
+
+            {!editing && <PublishPanel quiz={quiz} onChange={setPublishedAt} />}
 
             {editing && <QuizEditor quiz={quiz} saving={saving} error={saveError} onSave={saveEdits}
               leaving={leaving !== ''} onLeaving={ask => setLeaving(ask ? 'editor' : '')} onDirty={setDirty} onDiscard={stopEditing} />}

@@ -3,8 +3,9 @@
 // Automatically attaches the JWT token from localStorage.
 
 import type { JobView } from './generation';
+import { libraryPath, type LibrarySearch } from './library';
 import type {
-  AuthResponse, GameReport, GameResultsResponse, HostGameResponse, Quiz, QuestionInput, QuizPage, SessionPage, WeakSpotsSummary,
+  AuthResponse, GameReport, GameResultsResponse, HostGameResponse, LibraryPage, LibraryPreview, Quiz, QuestionInput, QuizPage, SessionPage, WeakSpotsSummary,
 } from '../types';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
@@ -121,6 +122,18 @@ const body = ({ questions, ...quiz }: QuizInput) => ({ ...quiz, questions: quest
 export const saveQuiz = (quiz: QuizInput) => request<{ quiz: Quiz }>('/quizzes', { method: 'POST', body: body(quiz) });
 
 export const duplicateQuiz = (id: number) => request<{ quiz: Quiz }>(`/quizzes/${id}/duplicate`, { method: 'POST' });
+
+// The public library. Reading it needs no account.
+
+export const getLibrary = (search: LibrarySearch, cursor?: string | null, signal?: AbortSignal) =>
+  request<LibraryPage>(libraryPath(search, cursor), { signal });
+
+export const getLibraryQuiz = (id: string, signal?: AbortSignal) => request<LibraryPreview>(`/library/${encodeURIComponent(id)}`, { signal });
+
+export const copyFromLibrary = (id: number) => request<{ quiz: Quiz }>(`/library/${id}/copy`, { method: 'POST' });
+
+export const setPublished = (id: number, published: boolean) =>
+  request<{ published_at: string | null }>(`/quizzes/${id}/publication`, { method: 'PUT', body: { published } });
 
 // Asks the AI for a replacement for one multiple choice question. `avoid` holds the quiz's other questions.
 export const rewriteQuestion = (topic: string, difficulty: string, question: QuestionInput, avoid: string[]) =>
