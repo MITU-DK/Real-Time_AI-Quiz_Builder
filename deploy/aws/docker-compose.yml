@@ -1,0 +1,21 @@
+# Added on top of the root docker-compose.yml on a public server: HTTPS, and nothing else reachable from outside.
+# setup.sh writes COMPOSE_FILE into .env, so on the server a plain `docker compose ...` uses both files.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      backend: { condition: service_healthy }
+      frontend: { condition: service_healthy }
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env, for example my-quiz.duckdns.org}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/aws/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # certificates; losing them means asking for new ones
+
+volumes:
+  caddy-data:

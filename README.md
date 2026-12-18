@@ -201,7 +201,7 @@ Open `http://localhost:5173`, choose **Create a teacher account**, generate a dr
 
 ### Everything in Docker
 
-`cp .env.example .env`, set the values, then `docker compose up -d --build --wait` and open `http://localhost:8080`: PostgreSQL, Redis, a migration job, the backend and an nginx serving the frontend start together. See [DEPLOY.md](./DEPLOY.md) for every environment variable, health and readiness probes, metrics scraping and scaling notes.
+`cp .env.example .env`, set the values, then `docker compose up -d --build --wait` and open `http://localhost:8080`: PostgreSQL, Redis, a migration job, the backend and an nginx serving the frontend start together. [DEPLOY-AWS.md](./DEPLOY-AWS.md) is a step-by-step guide to a public server with HTTPS, daily backups and updates without stopping a game. See [DEPLOY.md](./DEPLOY.md) for every environment variable, health and readiness probes, metrics scraping and scaling notes.
 
 ### Operating notes
 
@@ -326,6 +326,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main` and eve
 - **Backend:** build, then the full test suite against real PostgreSQL 16 and Redis 7 service containers, then the compiled migration twice against an empty database.
 - **Frontend:** ESLint, unit tests (Vitest) and the production build.
 - **End-to-end:** a real browser plays a full game, a host and two players, a homework attempt with a refresh and a duplicate name, and a live game with teams, a streak bonus, a reaction and the projector view, a heist with three players, a quiz published, found, copied by a second teacher and made private again, homework mistakes that come back the next day and open on a second device, an explanation shown after a round, an editor change to explanations, a faked weak-spots summary and Regenerate, a quiz with all five question types built by hand, played live and as homework and then edited, and a quiz made from pasted notes with its source snippets and the real refusals for a scanned PDF and a big file, against the real backend, PostgreSQL and Redis, and checks that what players saw equals the stored results and the report counts (`e2e/`, run locally with `bash e2e/run-local.sh`; only the AI endpoints are faked).
+- **Deployment:** the Docker images and the AWS setup start with HTTPS, a browser plays a full game on them, and a backup is restored after the data was deleted.
 
 Run the same checks locally with `npm test` in each package. Backend integration tests need `QUIZ_TEST_DATABASE_URL` (and `QUIZ_TEST_REDIS_PORT` for the Redis test) pointing at disposable services; without them those tests are skipped and say so.
 
