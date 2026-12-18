@@ -56,7 +56,8 @@ test('a successful transition records lateness and duration', async t => {
   let calls = 0;
   t.mock.method(pool, 'query', async () => {
     calls++;
-    return calls === 1 ? { rows: [{ id: 4, pin: '111111', phase: 'countdown', current_question_index: 0, late_ms: 40 }] } : { rows: [] };
+    return calls === 1 ? { rows: [{ id: 4, pin: '111111', phase: 'countdown', current_question_index: 0, late_ms: 40 }] } :
+      { rows: [{ question_text: 'Q', options: [], players: 0, due_at: new Date() }] };          // the question that starts
   });
   await runDueTransitions({ to: () => ({ emit() {} }) });
   const { counters, timings } = snapshot();

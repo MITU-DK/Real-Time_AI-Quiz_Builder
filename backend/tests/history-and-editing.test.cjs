@@ -73,19 +73,21 @@ test('quiz library pages, session history is owner-scoped, and quiz edits keep g
   assert.deepEqual((await (await get('/api/game/sessions', 2)).json()).sessions.map(s => s.pin), ['444444']);
   assert.equal((await get('/api/game/sessions?quizId=abc')).status, 400);
 
-  // Editing: corrects text and the answer key in place and keeps question IDs.
+  // Editing: the live quiz changes, and the finished game keeps the version it was played with.
   const questions = (await (await get('/api/quizzes/1')).json()).questions;
   const edited = questions.map(q => ({ id: q.id, question_text: q.question_text + ' (fixed)', options: q.options, correct_option_index: 3 }));
   let res = await put('/api/quizzes/1', { title: 'Renamed', questions: edited });
   assert.equal(res.status, 200);
   const saved = await res.json();
   assert.equal(saved.title, 'Renamed');
-  assert.deepEqual(saved.questions.map(q => [q.id, q.question_text, q.correct_option_index]),
-    questions.map(q => [q.id, q.question_text + ' (fixed)', 3]));
-  assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM game_sessions WHERE quiz_id = 1')).rows[0].n, 2); // history intact
+  assert.deepEqual(saved.questions.map(q => [q.question_text, q.correct_option_index]),
+    questions.map(q => [q.question_text + ' (fixed)', 3]));
+  const played = await db.query("SELECT q.question_text FROM questions q JOIN game_sessions s ON s.quiz_id = q.quiz_id WHERE s.pin = '111111' ORDER BY q.question_order");
+  assert.deepEqual(played.rows.map(r => r.question_text), ['Q1', 'Q2']); // history intact
 
-  // Rejections: wrong question set, malformed options, another host, a running game.
-  assert.equal((await put('/api/quizzes/1', { title: 'X', questions: edited.slice(1) })).status, 400);
+  // Rejections: ids from before the last edit, a question sent twice, malformed options, another host, a running game.
+  assert.equal((await put('/api/quizzes/1', { title: 'X', questions: edited })).status, 400);
+  edited.forEach((q, i) => { q.id = saved.questions[i].id; });
   assert.equal((await put('/api/quizzes/1', { title: 'X', questions: [...edited.slice(1), { ...edited[1] }] })).status, 400);
   assert.equal((await put('/api/quizzes/1', { title: 'X', questions: edited.map(q => ({ ...q, options: ['A', 'B', 'C'] })) })).status, 400);
   assert.equal((await put('/api/quizzes/1', { title: '  ', questions: edited })).status, 400);

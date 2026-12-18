@@ -66,6 +66,8 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
         isLocked: false,
         answerCount: 0,
         correctOptionIndex: null,
+        correctAnswer: null,
+        myCorrect: false,
         explanation: null,
       });
     });
@@ -84,6 +86,8 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
       useGameStore.setState({
         phase: 'results', pending: false, error: '',
         correctOptionIndex: data.correctOptionIndex,
+        correctAnswer: data.correctAnswer,
+        myCorrect: (myEntry?.streak ?? 0) > 0,   // a right answer always makes the streak at least 1
         explanation: data.explanation ?? null,
         leaderboard: data.leaderboard,
         teams: data.teams,
@@ -128,7 +132,7 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
         phase: data.phase, pending: false, error: '', players: data.players, totalPlayers: data.players.length,
         currentQuestion: data.question, tDeadline: data.question?.tDeadline ?? 0,
         myAnswer: data.myAnswer, isLocked: data.myAnswer !== null, myScore: data.myScore,
-        answerCount: data.answerCount, correctOptionIndex: data.correctOptionIndex, explanation: data.explanation ?? null,
+        answerCount: data.answerCount, correctOptionIndex: data.correctOptionIndex, correctAnswer: data.correctAnswer, myCorrect: data.myCorrect ?? false, explanation: data.explanation ?? null,
         leaderboard: data.leaderboard, finalLeaderboard: data.phase === 'game_over' ? data.leaderboard : [],
         teamCount: data.teamCount, teams: data.teams,
         assignments: Object.fromEntries(data.assignments.map(a => [a.playerId, a.teamIndex])),

@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { PoolClient } from 'pg';
 import pool from '../../db/pool';
 import { logger } from '../../services/logger';
+import { fitsAnAnswer, QuestionType } from '../../schemas/quizValidation';
 import { increment } from '../../services/metrics';
 
 // Student side of homework mode. No account: a student is identified by an attempt token handed out when they
@@ -12,7 +13,7 @@ import { increment } from '../../services/metrics';
 export const CODE_PATTERN = /^[A-Z2-9]{8}$/;
 const UNIQUE_VIOLATION = '23505';
 
-type QuestionRow = { id: number; question_text: string; options: string[]; correct_option_index: number; time_limit_seconds: number; points: number };
+type QuestionRow = { id: number; type: QuestionType; image_id: string | null; question_text: string; options: string[]; correct_option_index: number | null; answer: (number | string)[] | null; time_limit_seconds: number; points: number };
 type Attempt = { id: number; nickname: string; score: number; status: 'in_progress' | 'finished'; index: number; elapsedMs: number | null };
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -35,7 +36,7 @@ async function inTransaction<T>(work: (client: PoolClient) => Promise<T>): Promi
 
 const questionsOf = async (client: PoolClient, assignmentId: number): Promise<QuestionRow[]> =>
   (await client.query(
-    `SELECT q.id, q.question_text, q.options, q.correct_option_index, q.time_limit_seconds, q.points
+    `SELECT q.id, q.type, q.image_id, q.question_text, q.options, q.correct_option_index, q.answer, q.time_limit_seconds, q.points
        FROM assignments a JOIN questions q ON q.quiz_id = a.quiz_id
       WHERE a.id = $1 ORDER BY q.question_order, q.id`, [assignmentId])).rows;
 
@@ -72,7 +73,7 @@ async function stateOf(client: PoolClient, attempt: Attempt, questions: Question
   return {
     ...base, phase: 'question' as const,
     question: {
-      index: attempt.index, text: q.question_text, options: q.options, timeLimitSeconds: q.time_limit_seconds,
+      index: attempt.index, type: q.type, imageId: q.image_id, text: q.question_text, options: q.options, timeLimitSeconds: q.time_limit_seconds,
       msLeft: Math.max(0, q.time_limit_seconds * 1000 - (attempt.elapsedMs ?? 0)),
     },
   };
@@ -158,13 +159,12 @@ export const getAttempt = async (req: Request, res: Response): Promise<void> => 
   } catch (error) { fail(error, res, 'assignment_state_failed'); }
 };
 
-// POST /api/a/:code/answer { questionIndex, selectedOptionIndex }
+// POST /api/a/:code/answer { questionIndex, selectedOptionIndex } or { questionIndex, answer }
 export const submitAnswer = async (req: Request, res: Response): Promise<void> => {
   const code = normalCode(req.params.code);
-  const { questionIndex, selectedOptionIndex } = req.body ?? {};
-  if (!Number.isInteger(questionIndex) || questionIndex < 0 || !Number.isInteger(selectedOptionIndex) ||
-      selectedOptionIndex < 0 || selectedOptionIndex > 3) {
-    res.status(400).json({ error: 'Send questionIndex and a selectedOptionIndex from 0 to 3.' }); return;
+  const { questionIndex, selectedOptionIndex, answer } = req.body ?? {};
+  if (!Number.isInteger(questionIndex) || questionIndex < 0 || !fitsAnAnswer({ selectedOptionIndex, answer })) {
+    res.status(400).json({ error: 'Send questionIndex and either a selectedOptionIndex from 0 to 3 or an answer.' }); return;
   }
   try {
     const result = await inTransaction(async client => {
@@ -184,19 +184,24 @@ export const submitAnswer = async (req: Request, res: Response): Promise<void> =
       }
 
       const question = questions[attempt.index];
-      const correct = selectedOptionIndex === question.correct_option_index;
+      const given = JSON.stringify(answer ?? selectedOptionIndex);
+      const { rows: [{ correct }] } = await client.query<{ correct: boolean | null }>(
+        'SELECT grade_answer(type, correct_option_index, answer, options, $2::jsonb) AS correct FROM questions WHERE id = $1', [question.id, given]);
+      if (correct === null) return { misfit: true as const };
       const elapsed = attempt.elapsedMs ?? 0;
       // The same rule as live games: full points at once, half the points at the limit.
       const pointsAwarded = correct ? Math.floor(question.points * (1 - elapsed / (2000 * question.time_limit_seconds))) : 0;
       await client.query(
-        `INSERT INTO attempt_answers (attempt_id, question_id, selected_option_index, is_correct, response_time_ms, points_awarded)
-         VALUES ($1, $2, $3, $4, $5, $6)`, [attempt.id, question.id, selectedOptionIndex, correct, elapsed, pointsAwarded]);
+        `INSERT INTO attempt_answers (attempt_id, question_id, selected_option_index, given, is_correct, response_time_ms, points_awarded)
+         VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7)`,
+        [attempt.id, question.id, selectedOptionIndex ?? null, answer === undefined ? null : given, correct, elapsed, pointsAwarded]);
       await client.query('UPDATE assignment_attempts SET score = score + $2 WHERE id = $1', [attempt.id, pointsAwarded]);
       await moveOn(client, attempt.id, attempt.index + 1, questions.length);
       attempt = await settle(client, attempt.id, questions);
-      return reply({ status: 'accepted', correct, correctOptionIndex: question.correct_option_index, pointsAwarded });
+      return reply({ status: 'accepted', correct, correctOptionIndex: question.correct_option_index, correctAnswer: question.answer, pointsAwarded });
     });
     if (!result) { res.status(401).json({ error: 'Start the assignment first.' }); return; }
+    if ('misfit' in result) { res.status(400).json({ error: 'That answer does not fit this question.' }); return; }
     res.status(200).json(result);
   } catch (error) { fail(error, res, 'assignment_answer_failed'); }
 };

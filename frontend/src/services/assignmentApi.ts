@@ -1,9 +1,10 @@
 // Homework mode API calls and the attempt-token store. A student has no account: the server hands out an attempt
 // token when they start, and this file keeps it in localStorage (one per assignment) so a refresh resumes.
 
+import { answerPayload } from './answers';
 import { ApiError, request } from './api';
 import type {
-  AssignmentInfo, AssignmentSubmissions, AssignmentSummary, AttemptAnswerResult, AttemptState, GameReport,
+  AssignmentInfo, AssignmentSubmissions, AssignmentSummary, AttemptAnswerResult, AttemptState, GameReport, PlayerAnswer,
 } from '../types';
 
 const tokenKey = (code: string) => `quizarena.attempt.${code.toUpperCase()}`;
@@ -41,9 +42,9 @@ export const startAttempt = (code: string, nickname: string) =>
 export const getAttempt = (code: string, token: string, signal?: AbortSignal) =>
   request<AttemptState>(`${base(code)}/attempt`, { headers: withToken(token), signal });
 
-export const answerQuestion = (code: string, token: string, questionIndex: number, selectedOptionIndex: number) =>
+export const answerQuestion = (code: string, token: string, questionIndex: number, answer: PlayerAnswer) =>
   request<AttemptAnswerResult>(`${base(code)}/answer`, {
-    method: 'POST', body: { questionIndex, selectedOptionIndex }, headers: withToken(token),
+    method: 'POST', body: { questionIndex, ...answerPayload(answer) }, headers: withToken(token),
   });
 
 // Host side (signed in)

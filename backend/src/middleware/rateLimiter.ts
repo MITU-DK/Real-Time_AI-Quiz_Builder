@@ -23,6 +23,26 @@ export const summaryLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Rewriting one question of a draft: a small call, and a teacher may ask for several in a row.
+export const regenerateLimiter = rateLimit({
+  ...sharedLimiterOptions('regenerate'),
+  windowMs: 5 * 60 * 1000,
+  max: 20,
+  message: { error: 'Too many rewrites requested from this IP, please try again in 5 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Pictures are fetched once per player and then cached, and a whole class shares one school address.
+export const imageViewLimiter = rateLimit({
+  ...sharedLimiterOptions('image-view'),
+  windowMs: 15 * 60 * 1000,
+  max: 6000,
+  message: { error: 'Too many requests from this network. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
 const emailOf = (body: unknown) => {

@@ -6,6 +6,7 @@ import { useSyncTimer } from '../hooks/useSyncTimer';
 import { useGameSocket } from '../hooks/useGameSocket';
 import { useCountdown } from '../hooks/useCountdown';
 import { streakMessage } from '../services/liveExtras';
+import { describeKey } from '../services/answers';
 import { explanationText } from '../services/explanation';
 
 export const usePlayerGame = () => {
@@ -18,6 +19,7 @@ export const usePlayerGame = () => {
   const pending = useGameStore(s => s.pending);
   const isLocked = useGameStore((s) => s.isLocked);
   const correctOptionIndex = useGameStore((s) => s.correctOptionIndex);
+  const correctAnswer = useGameStore((s) => s.correctAnswer);
   const explanation = explanationText(useGameStore((s) => s.explanation));
   const myScore = useGameStore((s) => s.myScore);
   const myNickname = useGameStore((s) => s.myNickname);
@@ -83,9 +85,9 @@ export const usePlayerGame = () => {
     };
   }, [pin, navigate, setPin, setMyPlayer, setPhase]);
 
-  const wasCorrect = myAnswer === correctOptionIndex;
-  const correctOptionText =
-    correctOptionIndex !== null && currentQuestion ? currentQuestion.options[correctOptionIndex] : null;
+  const wasCorrect = useGameStore((s) => s.myCorrect);
+  const correctOptionText = currentQuestion
+    ? describeKey(currentQuestion.type, currentQuestion.options, correctOptionIndex, correctAnswer) : null;
 
   // This player's team (null when teams are off or not placed yet) and their streak line after a round.
   const myTeamIndex = myPlayerId !== null && teamCount > 0 ? assignments[myPlayerId] ?? null : null;

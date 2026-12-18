@@ -32,7 +32,8 @@ test('versioned migrations upgrade an existing installation and enforce option s
   const insert = options => db.query(
     'INSERT INTO questions(quiz_id,question_text,options,correct_option_index) VALUES (1,$1,$2::jsonb,0)', ['Q', JSON.stringify(options)]);
   await insert(['A', 'B', 'C', 'D']);
-  for (const bad of [['A', 'B', 'C'], ['A', 'B', 'C', 4], ['A', 'B', 'C', ' '], { a: 1 }]) {
+  await insert(['A', 'B']); // two to four options since the quiz builder
+  for (const bad of [['A'], ['A', 'B', 'C', 'D', 'E'], ['A', 'B', 'C', 4], ['A', 'B', 'C', ' '], { a: 1 }]) {
     await assert.rejects(insert(bad), { code: '23514' }, JSON.stringify(bad));
   }
   // Scheduler lease columns exist after the upgrade.
@@ -46,7 +47,7 @@ test('versioned migrations upgrade an existing installation and enforce option s
     assert.ok(tables.rows.some(row => row.table_name === name), `missing table ${name}`);
   }
   const allColumns = await db.query("SELECT table_name || '.' || column_name AS name FROM information_schema.columns WHERE table_schema = $1", [schema]);
-  for (const name of ['game_sessions.team_count', 'participants.team_index', 'responses.streak', 'responses.streak_bonus', 'questions.explanation', 'game_sessions.weak_spots_summary', 'game_sessions.weak_spots_at']) {
+  for (const name of ['game_sessions.team_count', 'participants.team_index', 'responses.streak', 'responses.streak_bonus', 'questions.explanation', 'questions.type', 'questions.answer', 'questions.image_id', 'quizzes.version_of', 'responses.given', 'attempt_answers.given', 'game_sessions.weak_spots_summary', 'game_sessions.weak_spots_at']) {
     assert.ok(allColumns.rows.some(row => row.name === name), `missing column ${name}`);
   }
   // An explanation is capped at 500 characters by the database as well.

@@ -42,9 +42,9 @@ describe('api client', () => {
   it('explains oversized bodies and rate limits', async () => {
     const { saveQuiz } = await import('./api');
     vi.stubGlobal('fetch', respond(413, 'Payload Too Large'));
-    await expect(saveQuiz('t', 't', 'easy', [])).rejects.toThrow(/too large/);
+    await expect(saveQuiz({ title: 't', topic: 't', difficulty: 'easy', questions: [] })).rejects.toThrow(/too large/);
     vi.stubGlobal('fetch', respond(429, ''));
-    await expect(saveQuiz('t', 't', 'easy', [])).rejects.toThrow(/Too many requests/);
+    await expect(saveQuiz({ title: 't', topic: 't', difficulty: 'easy', questions: [] })).rejects.toThrow(/Too many requests/);
   });
 
   it('rejects an empty success body instead of returning null', async () => {

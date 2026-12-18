@@ -174,6 +174,27 @@ Playwright in CI: a host signs in, creates a quiz (AI mocked), two browser playe
 
 ---
 
+## Phase D: depth for the person using it (approved 2026-12-18)
+
+The engine is deep but the product showed one question type, one game and AI-only quizzes. Four batches, in order.
+
+| Batch | Contents | Done when |
+|---|---|---|
+| 8 (D1) | **Quiz builder.** Write a quiz by hand; add, remove, duplicate, reorder questions; duplicate a quiz; question images; AI rewrite of one question. Question types: multiple choice (2 to 4), true/false, choose all that apply, type the answer, put in order | Every type is graded the same live and in homework, no answer reaches a player before the round closes, and editing a played quiz leaves its old reports unchanged |
+| 9 (D2) | **Heist mode.** A right answer opens a chest: points, or steal from a player | Simultaneous steals from one player never create or lose points (tested with parallel requests) |
+| 10 (D3) | **Public library** and landing page: publish, search, copy to my account | Search uses an index, pages are stable, and a private quiz is never listed |
+| 11 (D4) | **Smart practice:** wrong questions return after 1, 3 and 7 days | The schedule is a plain rule with tests, no formula |
+
+### D1 decisions
+
+- **Versions, not edits in place.** Responses point at questions with `ON DELETE CASCADE`, so removing a question would erase past answers. When a played (or assigned) quiz changes, its current questions move to an archived copy (`quizzes.version_of`), past games and assignments are pointed at that copy, and the live quiz gets new rows. Every existing report query keeps working. Rejected: soft-deleted questions (every query would need a filter, and reordering would still change old reports).
+- **One grading function, in SQL** (`grade_answer`). The live path grades inside the insert that holds the session lock; homework calls the same function.
+- **Put in order** is stored already shuffled with the right order as the key, so the browser never receives the right order early.
+- **Images** are in PostgreSQL behind `/api/images/:id`, so several backends serve them with no new service. The browser resizes and re-encodes first, which also removes a phone photo's location data.
+- **No partial credit:** right or wrong, like the rest of the game.
+
+---
+
 ## How we work (anti-drift rules)
 
 1. **One batch at a time,** in this order:
@@ -187,6 +208,10 @@ Playwright in CI: a host signs in, creates a quiz (AI mocked), two browser playe
    | 5 | B3 + B4 |
    | 6 | C1 |
    | 7 | C2 + C3 |
+   | 8 | D1 quiz builder |
+   | 9 | D2 heist mode |
+   | 10 | D3 public library |
+   | 11 | D4 smart practice |
 
 2. **Before each batch:** a short design check against this document. If something needs to change, this document is updated first and the owner approves it.
 3. **During a batch:** test first where there is behaviour to test; no unrelated refactors.
@@ -198,18 +223,20 @@ Playwright in CI: a host signs in, creates a quiz (AI mocked), two browser playe
 
 | Item | Status |
 |---|---|
-| Audit 01–42 | Done, uncommitted (commit before batch 1) |
-| A1 Scaling | Done 2026-12-17 (uncommitted: owner commits the batch). Two-backend demo in `deploy/scale/`, chaos runs recorded in the README |
-| A2 Job queue | Done 2026-12-17 (uncommitted). BullMQ queue, jobs API, frontend states, tests |
-| A3 Packaging, docs, metrics | Done 2026-12-17 (uncommitted). Root compose + Dockerfiles, OpenAPI at /api/docs with route test, Prometheus, DEPLOY.md |
-| B1 Report | Done 2026-12-18 (uncommitted). Endpoint, Questions tab, CSV, tests |
-| B2 Homework mode | Done 2026-12-18 (uncommitted). Migration 004, student REST flow with server timer, host pages, report, E2E |
-| B3 Team mode | Done 2026-12-18 (uncommitted). Migration 005, lobby events, averages in events/snapshots/results, UI, E2E |
-| B4 Live extras | Done 2026-12-18 (uncommitted). Streak bonus, reactions, projector view, E2E |
-| B5 E2E tests | Done 2026-12-18 (uncommitted). Playwright full game + CI job; passes locally (full game, homework, live extras), CI run not yet seen |
-| C1 Quiz from material | Done 2026-12-18 (uncommitted). Upload/paste, PDF + text extraction, chunking, verified snippets, review UI, E2E |
-| C2 Explanations | Done 2026-12-18 (uncommitted). Migration 006, generation, review + editor, question_end + reconnect, E2E |
-| C3 Weak-spots summary | Done 2026-12-18 (uncommitted). Counts-only prompt, cached per game, lock + limiter, report button, E2E (AI faked in the browser) |
+| Audit 01–42 | Done |
+| A1 Scaling | Done 2026-12-17. Two-backend demo in `deploy/scale/`, chaos runs recorded in the README |
+| A2 Job queue | Done 2026-12-17. BullMQ queue, jobs API, frontend states, tests |
+| A3 Packaging, docs, metrics | Done 2026-12-17. Root compose + Dockerfiles, OpenAPI at /api/docs with route test, Prometheus, DEPLOY.md |
+| B1 Report | Done 2026-12-18. Endpoint, Questions tab, CSV, tests |
+| B2 Homework mode | Done 2026-12-18. Migration 004, student REST flow with server timer, host pages, report, E2E |
+| B3 Team mode | Done 2026-12-18. Migration 005, lobby events, averages in events/snapshots/results, UI, E2E |
+| B4 Live extras | Done 2026-12-18. Streak bonus, reactions, projector view, E2E |
+| B5 E2E tests | Done 2026-12-18. Playwright full game + CI job; passes locally (full game, homework, live extras), CI run not yet seen |
+| C1 Quiz from material | Done 2026-12-18. Upload/paste, PDF + text extraction, chunking, verified snippets, review UI, E2E |
+| C2 Explanations | Done 2026-12-18. Migration 006, generation, review + editor, question_end + reconnect, E2E |
+| C3 Weak-spots summary | Done 2026-12-18. Counts-only prompt, cached per game, lock + limiter, report button, E2E (AI faked in the browser) |
+| D1 Quiz builder | Done 2026-12-18. Migration 007, five question types graded in SQL, versions of played quizzes, images, one-question AI rewrite, builder UI, E2E |
+| D2 to D4 | Planned |
 
 ## Left to the builder
 
@@ -222,6 +249,5 @@ Playwright in CI: a host signs in, creates a quiz (AI mocked), two browser playe
 ## Later (not scheduled)
 
 - Student accounts with progress across games.
-- Public quiz library and sharing.
 - Grafana dashboard for the Prometheus metrics.
 - Show the explanation on the host screen / projector view, and in homework feedback (C2 shows it to live players only).

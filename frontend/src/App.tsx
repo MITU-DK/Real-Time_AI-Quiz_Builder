@@ -14,6 +14,7 @@ import PlayerJoinPage from './pages/PlayerJoinPage';
 import PlayerGamePage from './pages/PlayerGamePage';
 import PastResultsPage from './pages/PastResultsPage';
 import QuizDetailPage from './pages/QuizDetailPage';
+import NewQuizPage from './pages/NewQuizPage';
 
 // Protected Route Wrapper 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
@@ -51,6 +52,7 @@ const App = () => {
         <Route path="/host/:pin/screen" element={<ProtectedRoute><GameScreen back="/dashboard"><ProjectorPage /></GameScreen></ProtectedRoute>} />
         <Route path="/results/:pin" element={<ProtectedRoute><PastResultsPage /></ProtectedRoute>} />
         <Route path="/assignment/:id" element={<ProtectedRoute><AssignmentPage /></ProtectedRoute>} />
+        <Route path="/quiz/new" element={<ProtectedRoute><NewQuizPage /></ProtectedRoute>} />
         <Route path="/quiz/:id" element={<ProtectedRoute><QuizDetailPage /></ProtectedRoute>} />
       </Routes>
     </BrowserRouter>

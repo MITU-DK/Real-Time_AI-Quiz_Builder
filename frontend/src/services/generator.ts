@@ -64,23 +64,25 @@ export function generatorReducer(state: GeneratorState, action: GeneratorAction)
 // ── The unsaved draft survives a refresh. sessionStorage is per tab and is cleared when the tab closes. ──
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export type SavedDraft = { draft: QuizDraft; topic: string };
-const keyFor = (userId: number) => `quizarena:draft:${userId}`;
+// "ai" is the draft on the dashboard; "new" is the quiz being written by hand.
+export type DraftSlot = 'ai' | 'new';
+const keyFor = (userId: number, slot: DraftSlot) => `quizarena:draft:${slot === 'ai' ? '' : `${slot}:`}${userId}`;
 
 const isDraft = (value: unknown): value is QuizDraft => {
   const d = value as QuizDraft | null;
   return !!d && typeof d === 'object' && typeof d.quiz_title === 'string' && Array.isArray(d.questions) && d.questions.length > 0
-    && d.questions.every(q => q && typeof q.question_text === 'string' && Array.isArray(q.options) && typeof q.correct_option_index === 'number');
+    && d.questions.every(q => q && typeof q.question_text === 'string' && Array.isArray(q.options) && (q.correct_option_index === null || typeof q.correct_option_index === 'number'));
 };
 
-export function saveDraft(store: Store, userId: number, saved: SavedDraft): void {
-  try { store.setItem(keyFor(userId), JSON.stringify(saved)); } catch { /* storage full or blocked: the draft just will not survive a refresh */ }
+export function saveDraft(store: Store, userId: number, saved: SavedDraft, slot: DraftSlot = 'ai'): void {
+  try { store.setItem(keyFor(userId, slot), JSON.stringify(saved)); } catch { /* storage full or blocked: the draft just will not survive a refresh */ }
 }
-export function clearDraft(store: Store, userId: number): void {
-  try { store.removeItem(keyFor(userId)); } catch { /* nothing to clear */ }
+export function clearDraft(store: Store, userId: number, slot: DraftSlot = 'ai'): void {
+  try { store.removeItem(keyFor(userId, slot)); } catch { /* nothing to clear */ }
 }
-export function loadDraft(store: Store, userId: number): SavedDraft | null {
+export function loadDraft(store: Store, userId: number, slot: DraftSlot = 'ai'): SavedDraft | null {
   try {
-    const raw = store.getItem(keyFor(userId));
+    const raw = store.getItem(keyFor(userId, slot));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { draft?: unknown; topic?: unknown };
     return isDraft(parsed.draft) && typeof parsed.topic === 'string' ? { draft: parsed.draft, topic: parsed.topic } : null;

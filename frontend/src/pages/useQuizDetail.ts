@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { errorMessage, getQuizById, updateQuiz } from '../services/api';
-import type { Quiz, QuizEdit } from '../types';
+import type { QuizInput } from '../services/api';
+import type { Quiz } from '../types';
 
 type Loaded = { id: string; quiz: Quiz | null; error: string };
 
@@ -29,12 +30,12 @@ export const useQuizDetail = () => {
   const current = loaded?.id === id ? loaded : null;
 
   // A failed save keeps the editor open with the host's changes in place, so they can retry.
-  const saveEdits = async (title: string, questions: QuizEdit[]) => {
+  const saveEdits = async (edited: QuizInput) => {
     if (!id || saving) return;
     setSaving(true);
     setSaveError('');
     try {
-      const quiz = await updateQuiz(Number(id), title, questions);
+      const quiz = await updateQuiz(Number(id), edited);
       setLoaded({ id, quiz, error: '' });
       setEditing(false);
     } catch (err) {

@@ -9,9 +9,11 @@ import {
   generateQuizController,
   generateFromMaterialController,
   receiveMaterial,
+  duplicateQuiz,
+  regenerateQuestion,
 } from '../controllers/quiz';
 import { authenticateToken } from '../middleware/authMiddleware';
-import { quizGenerationLimiter } from '../middleware/rateLimiter';
+import { quizGenerationLimiter, regenerateLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
 
@@ -24,6 +26,9 @@ router.post('/generate', quizGenerationLimiter, asyncRoute(generateQuizControlle
 // POST   /api/quizzes/generate-from-material — Generate a quiz from an uploaded PDF/text file or pasted text (same rate limit)
 router.post('/generate-from-material', quizGenerationLimiter, receiveMaterial, asyncRoute(generateFromMaterialController));
 
+// POST   /api/quizzes/regenerate-question — Ask the AI to rewrite one question of a draft
+router.post('/regenerate-question', regenerateLimiter, asyncRoute(regenerateQuestion));
+
 // GET    /api/quizzes          — List the logged-in host's quizzes, newest first (paginated)
 router.get('/', asyncRoute(getMyQuizzes));
 
@@ -33,7 +38,10 @@ router.post('/', asyncRoute(createQuiz));
 // GET    /api/quizzes/:id      — Get a specific quiz with all its questions
 router.get('/:id', asyncRoute(getQuizById));
 
-// PUT    /api/quizzes/:id      — Correct a quiz's title and existing questions
+// POST   /api/quizzes/:id/duplicate — An independent copy in the same library
+router.post('/:id/duplicate', asyncRoute(duplicateQuiz));
+
+// PUT    /api/quizzes/:id      — Replace a quiz's title and questions (past games keep the version they were played with)
 router.put('/:id', asyncRoute(updateQuiz));
 
 // DELETE /api/quizzes/:id      — Archive a quiz (games already played keep their history)

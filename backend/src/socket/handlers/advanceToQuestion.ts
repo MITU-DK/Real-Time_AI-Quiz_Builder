@@ -9,13 +9,13 @@ export async function advanceToQuestion(namespace: GameNamespace, pin: string, s
      FROM questions q WHERE gs.id = $1 AND gs.current_question_index = $2
        AND gs.phase IN ('countdown','results') AND gs.status = 'in_progress'
        AND q.quiz_id = gs.quiz_id AND q.question_order = $2
-     RETURNING q.question_text, q.options, q.time_limit_seconds, q.points, gs.due_at,
+     RETURNING q.type, q.image_id, q.question_text, q.options, q.time_limit_seconds, q.points, gs.due_at,
        (SELECT COUNT(*)::int FROM participants WHERE session_id = gs.id) AS players`, [sessionId, index]
   );
   const q = result.rows[0];
   if (!q) { await finishIfNoQuestion(sessionId, index); return; }
   namespace.to(pin).emit('question_start', {
-    playerCount: q.players, questionIndex: index, questionText: q.question_text, options: q.options,
+    playerCount: q.players, questionIndex: index, questionText: q.question_text, type: q.type, imageId: q.image_id, options: q.options,
     timeLimitSeconds: q.time_limit_seconds, points: q.points, tDeadline: q.due_at.getTime(),
   });
 }

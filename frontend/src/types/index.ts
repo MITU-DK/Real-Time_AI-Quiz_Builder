@@ -1,3 +1,9 @@
+export type QuestionType = 'single' | 'true_false' | 'multi' | 'order' | 'text';
+// What a player sends: one option number, a list of them, or a typed text.
+export type PlayerAnswer = number | number[] | string;
+// The key of multi (option numbers), order (the right sequence) and text (accepted answers) questions; null for the others.
+export type AnswerKey = (number | string)[] | null;
+
 //  Socket Event Payloads (mirrored from backend) ─
 
 export interface PlayerJoinedPayload {
@@ -16,6 +22,8 @@ export interface QuestionStartPayload {
   playerCount: number;
   questionIndex: number;
   questionText: string;
+  type: QuestionType;
+  imageId: string | null;
   options: string[];
   timeLimitSeconds: number;
   points: number;
@@ -43,7 +51,8 @@ export interface TeamAssignment { playerId: number; teamIndex: number }
 
 export interface QuestionEndPayload {
   questionIndex: number;
-  correctOptionIndex: number;
+  correctOptionIndex: number | null;
+  correctAnswer: AnswerKey;
   explanation: string | null;
   leaderboard: LeaderboardEntry[];
   teams: TeamStanding[];
@@ -66,10 +75,12 @@ export interface ReconciliationPayload {
   phase: 'lobby' | 'countdown' | 'question' | 'results' | 'game_over';
   players: { playerId: number; nickname: string }[];
   question: QuestionStartPayload | null;
-  myAnswer: number | null;
+  myAnswer: PlayerAnswer | null;
+  myCorrect: boolean | null;
   myScore: number;
   answerCount: number;
   correctOptionIndex: number | null;
+  correctAnswer: AnswerKey;
   explanation: string | null;
   leaderboard: LeaderboardEntry[];
   teamCount: number;
@@ -91,9 +102,12 @@ export interface AuthResponse {
 export interface QuizRow {
   id: number;
   quiz_id: number;
+  type: QuestionType;
   question_text: string;
   options: string[];
-  correct_option_index: number;
+  correct_option_index: number | null;
+  answer: AnswerKey;
+  image_id: string | null;
   time_limit_seconds: number;
   points: number;
   question_order: number;
@@ -153,14 +167,18 @@ export interface AnswerReceipt {
   pin: string;
   questionIndex: number;
   status: 'accepted' | 'duplicate' | 'closed';
-  choice: number | null;
+  choice: PlayerAnswer | null;
 }
+
+// One question as the editor sends it. `source_snippet` exists only on drafts written from the teacher's material (a passage of
+// it, or null if none was found) and is never saved.
+export type QuestionInput = Pick<QuizRow, 'question_text' | 'options' | 'correct_option_index'> &
+  Partial<Pick<QuizRow, 'id' | 'type' | 'answer' | 'image_id' | 'explanation' | 'time_limit_seconds' | 'points'>> & { source_snippet?: string | null };
 
 export interface QuizDraft {
   quiz_title: string;
   quiz_difficulty: Quiz['difficulty'];
-  // `source_snippet` exists only on drafts written from the teacher's material: a passage of it, or null if none was found.
-  questions: (Pick<QuizRow, 'question_text' | 'options' | 'correct_option_index' | 'explanation'> & { source_snippet?: string | null })[];
+  questions: QuestionInput[];
   points: number;
   time_limit_seconds: number;
 }
@@ -187,24 +205,19 @@ export interface SessionPage {
   nextCursor: number | null;
 }
 
-export interface QuizEdit {
-  id: number;
-  question_text: string;
-  options: string[];
-  correct_option_index: number;
-  explanation?: string | null; // "" or null clears it; leaving it out keeps the stored one
-}
-
 export interface ReportQuestion {
   questionId: number;
   order: number;
+  type: QuestionType;
   text: string;
   options: string[];
-  correctOptionIndex: number;
+  correctOptionIndex: number | null;
+  answer: AnswerKey;
   answered: number;
   correctPercent: number;
   averageTimeMs: number | null;
-  optionCounts: number[];
+  optionCounts: number[];            // empty for order and text questions
+  topAnswers: { text: string; count: number; correct: boolean }[]; // text questions only
   mostChosenWrongOption: number | null;
 }
 
@@ -234,7 +247,7 @@ export interface GameReport {
 
 export interface AssignmentInfo { title: string; deadline: string; open: boolean; questionCount: number }
 
-export interface AttemptQuestion { index: number; text: string; options: string[]; timeLimitSeconds: number; msLeft: number }
+export interface AttemptQuestion { index: number; type: QuestionType; imageId: string | null; text: string; options: string[]; timeLimitSeconds: number; msLeft: number }
 
 export interface AttemptState {
   nickname: string;
@@ -248,7 +261,8 @@ export interface AttemptState {
 export interface AttemptAnswerResult {
   status: 'accepted' | 'late' | 'duplicate' | 'wrong_question';
   correct?: boolean;
-  correctOptionIndex?: number;
+  correctOptionIndex?: number | null;
+  correctAnswer?: AnswerKey;
   pointsAwarded?: number;
   state: AttemptState;
 }

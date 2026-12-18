@@ -1,3 +1,5 @@
+import type { QuestionType } from '../schemas/quizValidation';
+
 //  Socket.IO Types 
 // All event contracts and payload shapes for the /game WebSocket namespace.
 
@@ -23,12 +25,17 @@ export interface PlayerLeftPayload {
   nickname: string;
   totalPlayers: number;
 }
+// What a player sent: one option number, a list of them, or a typed text.
+export type PlayerAnswer = number | number[] | string;
+
 // Server → all clients: a question is now active
 export interface QuestionStartPayload {
   playerCount: number;
   questionIndex: number;
   questionText: string;
-  options: string[];               // 4 answer strings (correct one is NOT flagged)
+  type: QuestionType;
+  imageId: string | null;
+  options: string[];               // what players choose from; never says which is right, and "order" items arrive mixed
   timeLimitSeconds: number;
   points: number;                  // max possible score for this question
   tDeadline: number;               // absolute UTC millisecond when answers stop being accepted
@@ -65,10 +72,12 @@ export interface ReconciliationPayload {
   phase: 'lobby' | 'countdown' | 'question' | 'results' | 'game_over';
   players: { playerId: number; nickname: string }[];
   question: QuestionStartPayload | null;
-  myAnswer: number | null;
+  myAnswer: PlayerAnswer | null;
+  myCorrect: boolean | null;        // results phase only
   myScore: number;
   answerCount: number;
   correctOptionIndex: number | null;
+  correctAnswer: (number | string)[] | null;
   explanation: string | null;       // results phase only
   leaderboard: LeaderboardEntry[];
   teamCount: number;
@@ -95,13 +104,15 @@ export interface JoinAsHostPayload {
 export interface SubmitAnswerPayload {
   pin: string;
   questionIndex: number;           // guards against stale submissions for the wrong question
-  selectedOptionIndex: 0 | 1 | 2 | 3;
+  selectedOptionIndex?: 0 | 1 | 2 | 3; // multiple choice and true/false
+  answer?: number[] | string;          // every other type; exactly one of the two is sent
 }
 
 // Server → all clients: a question has closed
 export interface QuestionEndPayload {
   questionIndex: number;
-  correctOptionIndex: number;
+  correctOptionIndex: number | null;          // null for types whose key is in correctAnswer
+  correctAnswer: (number | string)[] | null;
   explanation: string | null;      // why the answer is right; null when the host wrote none
   leaderboard: LeaderboardEntry[]; // sorted highest score first
   teams: TeamStanding[];           // empty when the game has no teams
@@ -169,5 +180,5 @@ export interface AnswerReceipt {
   pin: string;
   questionIndex: number;
   status: 'accepted' | 'duplicate' | 'closed';
-  choice: number | null;
+  choice: PlayerAnswer | null;
 }

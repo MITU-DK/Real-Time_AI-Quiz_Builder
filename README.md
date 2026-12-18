@@ -29,7 +29,9 @@ QuizArena is a **Kahoot-style real-time multiplayer quiz platform** with an AI-f
 ## ✨ Key Features
 
 - 🤖 **AI Quiz Generation with Review** — Generation runs as a background job (BullMQ on Redis): three attempts with exponential backoff, a time limit per attempt, one running job per host, and the page shows Queued → Generating → Draft ready or a Try again button. The worker runs inside the API by default or on its own with `npm run worker`. A draft comes from Groq, then correct the questions, options and answer key before saving. The server checks the draft's shape (1–20 questions, four non-empty options, valid answer index and settings) but cannot judge factual accuracy, so the review step is the safeguard. A failed save keeps the draft on screen.
-- ✏️ **Quiz Editing** — Correct a saved quiz's title, wording and answer key from its detail page. Questions keep their IDs, so games already played stay attached. Editing is blocked while a game of that quiz is running, and past scores are not recalculated.
+- ✏️ **Quiz Builder** — Write a quiz by hand, or change an AI draft or a saved quiz in the same editor: add, remove (with undo), duplicate and reorder questions, set time and points for each, add a picture, or have the AI rewrite just one multiple choice question. A quiz being written survives a refresh. Whole quizzes can be duplicated. Pictures are made smaller and stripped of hidden data (such as GPS position) in the browser, then checked by content on the server.
+- 🧩 **Five Question Types** — Multiple choice, true or false, choose all that apply, put in order, and type the answer (capital letters and spacing are ignored). One SQL function grades every type, so live games and homework cannot disagree. The answer key is never sent before the round closes. There is no partial credit.
+- 🗂️ **Versions of Played Quizzes** — Changing the questions of a quiz that was already played keeps the old questions as a hidden version, and the old games and homework point at it. Their reports stay exactly as they were. Editing is blocked while a game of that quiz is running.
 - ⚡ **Real-Time Multiplayer** — Full bidirectional WebSocket game loop via Socket.IO. All connected clients transition between game phases (lobby → countdown → question → results → leaderboard) simultaneously.
 - ⏱️ **NTP-Style Clock Synchronization** — Each client sends a timestamp, the server replies with its receive and send times, and the client derives its round-trip latency and clock offset. The server sends an absolute UTC deadline (`tDeadline`) and every screen counts down to it with its own offset applied, so timers agree to within network jitter even when device clocks differ. The client timer is display only.
 - 🏆 **Score Decay Algorithm** — Points awarded use the formula `Score = ⌊(1 − R_time / (2 × Q_timer)) × P_max⌋`, rewarding faster correct answers with more points (max score → half score over the question window). All scoring is calculated server-side — the client's timer is purely visual.
@@ -223,7 +225,11 @@ Open `http://localhost:5173`, register a host, generate a draft, review the ques
 | `GET` | `/api/jobs/:id` | ✅ JWT | Job status `queued`, `running`, `done` (with the draft) or `failed`; owner only, kept for one hour |
 | `POST` | `/api/quizzes` | ✅ JWT | Save quiz to database |
 | `GET` | `/api/quizzes/:id` | ✅ JWT | Read a quiz with its questions |
-| `PUT` | `/api/quizzes/:id` | ✅ JWT | Correct title and existing questions (not during a running game) |
+| `PUT` | `/api/quizzes/:id` | ✅ JWT | Replace a quiz's title, topic, difficulty and questions (not during a running game); played games keep the old version |
+| `POST` | `/api/quizzes/:id/duplicate` | ✅ JWT | Copy a quiz |
+| `POST` | `/api/quizzes/regenerate-question` | ✅ JWT | AI replacement for one multiple choice question; nothing is saved |
+| `POST` | `/api/images` | ✅ JWT | Upload a question picture (PNG, JPEG or WebP, at most 2 MB); returns its id |
+| `GET` | `/api/images/:id` | ❌ | Read a question picture |
 | `DELETE`| `/api/quizzes/:id` | ✅ JWT | Archive a quiz (played games keep their history) |
 | `POST` | `/api/game/host` | ✅ JWT | Create game session, get PIN |
 | `GET` | `/api/game/sessions?limit=&cursor=&quizId=` | ✅ JWT | The host's started games, newest first |
@@ -302,7 +308,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main` and eve
 
 - **Backend:** build, then the full test suite against real PostgreSQL 16 and Redis 7 service containers, then the compiled migration twice against an empty database.
 - **Frontend:** ESLint, unit tests (Vitest) and the production build.
-- **End-to-end:** a real browser plays a full game, a host and two players, a homework attempt with a refresh and a duplicate name, and a live game with teams, a streak bonus, a reaction and the projector view, an explanation shown after a round, an editor change to explanations, a faked weak-spots summary and Regenerate, and a quiz made from pasted notes with its source snippets and the real refusals for a scanned PDF and a big file, against the real backend, PostgreSQL and Redis, and checks that what players saw equals the stored results and the report counts (`e2e/`, run locally with `bash e2e/run-local.sh`; only the AI endpoints are faked).
+- **End-to-end:** a real browser plays a full game, a host and two players, a homework attempt with a refresh and a duplicate name, and a live game with teams, a streak bonus, a reaction and the projector view, an explanation shown after a round, an editor change to explanations, a faked weak-spots summary and Regenerate, a quiz with all five question types built by hand, played live and as homework and then edited, and a quiz made from pasted notes with its source snippets and the real refusals for a scanned PDF and a big file, against the real backend, PostgreSQL and Redis, and checks that what players saw equals the stored results and the report counts (`e2e/`, run locally with `bash e2e/run-local.sh`; only the AI endpoints are faked).
 
 Run the same checks locally with `npm test` in each package. Backend integration tests need `QUIZ_TEST_DATABASE_URL` (and `QUIZ_TEST_REDIS_PORT` for the Redis test) pointing at disposable services; without them those tests are skipped and say so.
 
