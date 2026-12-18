@@ -136,9 +136,9 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      COMPOSE_FILE: docker-compose.yml:deploy/aws/docker-compose.yml
+      COMPOSE_FILE: docker-compose.yml:deploy/aws/docker-compose.yml:/tmp/ports.yml
       SITE_ADDRESS: localhost
-      PUBLIC_URL: https://localhost
+      PUBLIC_URL: https://localhost:8443
       POSTGRES_PASSWORD: ci-only
       REDIS_PASSWORD: ci-only
       JWT_SECRET: ci-only-secret-ci-only-secret-0000
@@ -148,12 +148,15 @@ jobs:
         with:
           node-version: 24
       - run: shellcheck deploy/aws/*.sh
+      - name: Use port 8443, because GitHub's machine already uses 443
+        run: |
+          echo 'services: { caddy: { ports: !override ["127.0.0.1:8443:443"] } }' > /tmp/ports.yml
       - name: Build the images and start the site
         run: docker compose up -d --build --wait
       - name: Play a full game through HTTPS
         working-directory: e2e
         env:
-          E2E_BASE_URL: https://localhost
+          E2E_BASE_URL: https://localhost:8443
         run: |
           npm ci
           npx playwright install --with-deps chromium
