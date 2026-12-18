@@ -1,6 +1,6 @@
 # End-to-end tests
 
-Eight specs: a heist with three players where the totals must add up (`heist`), a quiz with every question type written by hand, played live and as homework, then changed (`builder`), the AI draft can always be closed, resumed, discarded or cancelled, and archiving and editor-cancel ask first (`draft`), a full live game with explanations and the weak-spots summary (`full-game`), editing explanations (`explanations`), homework (`homework`), teams/streaks/reactions/projector (`live-extras`) and a quiz made from the teacher's own notes (`material`). The material spec runs the real refusals (a scanned PDF, a file over 5 MB) against the real backend and fakes only the AI call that writes the questions.
+Nine specs: a quiz published, found, copied by a new teacher and made private again (`library`), a heist with three players where the totals must add up (`heist`), a quiz with every question type written by hand, played live and as homework, then changed (`builder`), the AI draft can always be closed, resumed, discarded or cancelled, and archiving and editor-cancel ask first (`draft`), a full live game with explanations and the weak-spots summary (`full-game`), editing explanations (`explanations`), homework (`homework`), teams/streaks/reactions/projector (`live-extras`) and a quiz made from the teacher's own notes (`material`). The material spec runs the real refusals (a scanned PDF, a file over 5 MB) against the real backend and fakes only the AI call that writes the questions.
 
 The first spec in detail:
 

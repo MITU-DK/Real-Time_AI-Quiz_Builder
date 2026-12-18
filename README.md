@@ -43,6 +43,7 @@ QuizArena is a **Kahoot-style real-time multiplayer quiz platform** with an AI-f
 - 💡 **Answer Explanations** — Each question can carry a short explanation (up to 500 characters). The AI writes one with every question it generates, the teacher can edit or clear it in the draft review and later in the quiz editor, and players see "Why: …" on their result screen right after the round. Nothing is generated during a live game, so there is no added latency, and the explanation is sent only once the round has closed (also on a reconnect), so it never gives the answer away early. A question without one shows nothing.
 - 🧭 **Class Weak-Spots Summary** — On a finished game's Questions tab, **Summarise for me** asks the AI for three short bullet points on what the class struggled with. The AI receives only each question's text and plain counts (how many answered, how many were right, how many chose each option, which option was correct), never a nickname or any player data. The summary is stored with the game and shown again for free; **Regenerate** writes a new one. One summary is written at a time per game, it has its own rate limit, and a failed attempt keeps the earlier summary.
 - 📄 **Quiz from Your Own Material** — Upload a PDF or text file (at most 5 MB and 30 pages) or paste notes, and the AI writes the quiz from that text instead of general knowledge. Text is read on the server (`pdf-parse` for PDFs), the file type is decided by its content rather than its name, and a scanned or empty PDF, a file over the limits or a damaged file gets a clear message before any AI call. Long material is split into chunks and sampled evenly from start to end. Every question carries a **source snippet**: the model must quote a passage, and the server keeps it only if it really appears in the material (ignoring case and spacing), showing the source's own wording; otherwise the review screen warns that no source was found. The material is treated as untrusted data (it cannot close the prompt's data block or change the output format), uploads are held in memory only, and the text is removed from the Redis job as soon as the job ends.
+- 🌍 **Public Library** — A teacher can publish a quiz; anyone can search the library and read the questions, without the answers. Copying a quiz puts a complete, separate version with its answers and pictures into the teacher's own account. Quizzes are private until published and can be made private again.
 - 💰 **Heist Mode** — The host can pick Heist instead of Classic in the lobby. Every right answer lets the player open one of three chests: two hold points, one lets them steal from another player. The room watches each theft live, and the leaderboard tells players who robbed them. What is inside is never sent before a chest is opened.
 - 👥 **Team Mode** — In the lobby the host turns on 2–4 teams. Players are dealt out evenly (a player who joins later takes the smallest team, and joins are serialised with a database lock so teams stay balanced), and the host can move anyone. A team's score is the **average** of its members' scores, so a bigger team gets no advantage; empty teams are left out. Team standings appear beside the individual ones on the leaderboard, game-over screen, results page and in `GET /api/game/:pin/results`. Teams cannot be changed once the game starts.
 - 🔥 **Streak Bonus** — From the second correct answer in a row a player earns +50, then +100, then +150 (capped), shown on their result screen after the round closes (never at answer time, which would leak correctness). The bonus is stored in the response row (`streak`, `streak_bonus`) and included in `points_awarded`, so stored results stay reproducible.
@@ -195,7 +196,7 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`, register a host, generate a draft, review the questions, then save and host the quiz. Players join at `/play`.
+Open `http://localhost:5173`, choose **Create a teacher account**, generate a draft, review the questions, then save and host the quiz. Players join at `/play`.
 
 ### Everything in Docker
 
@@ -228,6 +229,10 @@ Open `http://localhost:5173`, register a host, generate a draft, review the ques
 | `GET` | `/api/quizzes/:id` | ✅ JWT | Read a quiz with its questions |
 | `PUT` | `/api/quizzes/:id` | ✅ JWT | Replace a quiz's title, topic, difficulty and questions (not during a running game); played games keep the old version |
 | `POST` | `/api/quizzes/:id/duplicate` | ✅ JWT | Copy a quiz |
+| `PUT` | `/api/quizzes/:id/publication` | ✅ JWT | Publish a quiz in the library, or make it private (`{ "published": true }`) |
+| `GET` | `/api/library?q=&difficulty=&limit=&cursor=` | ❌ | Search published quizzes, paginated |
+| `GET` | `/api/library/:id` | ❌ | One published quiz, without answers |
+| `POST` | `/api/library/:id/copy` | ✅ JWT | Copy a published quiz into your own |
 | `POST` | `/api/quizzes/regenerate-question` | ✅ JWT | AI replacement for one multiple choice question; nothing is saved |
 | `POST` | `/api/images` | ✅ JWT | Upload a question picture (PNG, JPEG or WebP, at most 2 MB); returns its id |
 | `GET` | `/api/images/:id` | ❌ | Read a question picture |
@@ -262,7 +267,10 @@ Each accepted answer has a unique participant/question key. A shared database lo
 **3. Many Thefts from One Player at Once**
 In Heist mode ten players can rob the same person in the same instant. Three rules keep the scores right. A theft is one database row holding thief, victim and amount, and scores are always calculated from such rows, so points can move but never appear or vanish. A theft locks the victim's row and reads the balance only afterwards, in a separate statement: in PostgreSQL's default isolation level a balance read in the locking statement would still be the old one, and the victim could go below zero. And the end of the phase waits for thefts already under way, so the stored final score always includes them. Each rule has a test with real parallel requests, and removing the victim lock or the phase lock makes its test fail.
 
-**4. Host Dropout Resilience**
+**4. A Search That Stays Fast and Pages That Do Not Shift**
+The library is searched with a PostgreSQL full-text index that covers only published quizzes. The obvious version missed real titles: PostgreSQL reads "Node.js" as one host name and "1914-1918" as 1914 and minus 1918, so searching "js" or "1918" found nothing. One SQL function now prepares the text for both the index and the query. Each page continues after the last quiz seen (title match, publish time, id) rather than at a row number, so a quiz published while someone is scrolling cannot repeat or hide another. Tests publish quizzes between pages, include equal publish times, and check with `EXPLAIN` on 20,000 rows that browsing and searching use their indexes.
+
+**5. Host Dropout Resilience**
 The entire question timer and game advancement logic runs server-side in a background scheduler, not inside the host's socket connection handler. If the host closes their browser mid-game, the timer fires, scores are computed, and all players advance to the results screen automatically.
 
 ---
@@ -312,7 +320,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main` and eve
 
 - **Backend:** build, then the full test suite against real PostgreSQL 16 and Redis 7 service containers, then the compiled migration twice against an empty database.
 - **Frontend:** ESLint, unit tests (Vitest) and the production build.
-- **End-to-end:** a real browser plays a full game, a host and two players, a homework attempt with a refresh and a duplicate name, and a live game with teams, a streak bonus, a reaction and the projector view, a heist with three players, an explanation shown after a round, an editor change to explanations, a faked weak-spots summary and Regenerate, a quiz with all five question types built by hand, played live and as homework and then edited, and a quiz made from pasted notes with its source snippets and the real refusals for a scanned PDF and a big file, against the real backend, PostgreSQL and Redis, and checks that what players saw equals the stored results and the report counts (`e2e/`, run locally with `bash e2e/run-local.sh`; only the AI endpoints are faked).
+- **End-to-end:** a real browser plays a full game, a host and two players, a homework attempt with a refresh and a duplicate name, and a live game with teams, a streak bonus, a reaction and the projector view, a heist with three players, a quiz published, found, copied by a second teacher and made private again, an explanation shown after a round, an editor change to explanations, a faked weak-spots summary and Regenerate, a quiz with all five question types built by hand, played live and as homework and then edited, and a quiz made from pasted notes with its source snippets and the real refusals for a scanned PDF and a big file, against the real backend, PostgreSQL and Redis, and checks that what players saw equals the stored results and the report counts (`e2e/`, run locally with `bash e2e/run-local.sh`; only the AI endpoints are faked).
 
 Run the same checks locally with `npm test` in each package. Backend integration tests need `QUIZ_TEST_DATABASE_URL` (and `QUIZ_TEST_REDIS_PORT` for the Redis test) pointing at disposable services; without them those tests are skipped and say so.
 

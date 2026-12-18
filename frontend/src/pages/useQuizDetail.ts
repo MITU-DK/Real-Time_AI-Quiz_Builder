@@ -45,7 +45,11 @@ export const useQuizDetail = () => {
     }
   };
 
+  const setPublishedAt = (published_at: string | null) =>
+    setLoaded(now => (now?.quiz ? { ...now, quiz: { ...now.quiz, published_at } } : now));
+
   return {
+    setPublishedAt,
     quiz: current?.quiz ?? null,
     loading: !!id && !current,
     error: id ? current?.error ?? '' : 'Quiz not found.',

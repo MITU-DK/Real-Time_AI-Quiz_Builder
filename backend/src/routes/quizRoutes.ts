@@ -12,6 +12,7 @@ import {
   duplicateQuiz,
   regenerateQuestion,
 } from '../controllers/quiz';
+import { setPublication } from '../controllers/library';
 import { authenticateToken } from '../middleware/authMiddleware';
 import { quizGenerationLimiter, regenerateLimiter } from '../middleware/rateLimiter';
 
@@ -40,6 +41,9 @@ router.get('/:id', asyncRoute(getQuizById));
 
 // POST   /api/quizzes/:id/duplicate — An independent copy in the same library
 router.post('/:id/duplicate', asyncRoute(duplicateQuiz));
+
+// PUT    /api/quizzes/:id/publication — Publish a quiz in the public library, or take it back
+router.put('/:id/publication', asyncRoute(setPublication));
 
 // PUT    /api/quizzes/:id      — Replace a quiz's title and questions (past games keep the version they were played with)
 router.put('/:id', asyncRoute(updateQuiz));

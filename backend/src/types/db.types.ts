@@ -20,6 +20,8 @@ export interface QuizRow {
   difficulty: 'easy' | 'medium' | 'hard';
   created_at: Date;
   updated_at: Date;
+  published_at: Date | null;   // in the public library since; null = private
+  copied_from: number | null;
 }
 
 export interface QuestionRow {

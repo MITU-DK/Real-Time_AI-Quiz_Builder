@@ -28,7 +28,7 @@ const PlayerJoinPage = () => {
         </form>
 
         <p className="hint mt-5 text-center text-sm">Your nickname is only used for this game.</p>
-        <button onClick={() => navigate('/')} className="mx-auto mt-3 block font-bold text-white underline underline-offset-4 hover:text-sun">Host a game instead</button>
+        <button onClick={() => navigate('/login')} className="mx-auto mt-3 block font-bold text-white underline underline-offset-4 hover:text-sun">Host a game instead</button>
       </div>
     </main>
   );

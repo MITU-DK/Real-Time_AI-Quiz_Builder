@@ -17,12 +17,14 @@ export async function insertQuestions(client: PoolClient, quizId: number, questi
   return rows;
 }
 
-// Every image a question uses must be one this host uploaded.
+// Every image a question uses must be one this host uploaded, or one that came with a quiz they copied from the library.
 export async function ownsImages(client: PoolClient, hostId: number, questions: StoredQuestion[]): Promise<boolean> {
   const ids = [...new Set(questions.flatMap(q => (q.image_id ? [q.image_id.toLowerCase()] : [])))];
   if (!ids.length) return true;
   // The share lock keeps the weekly clean-up of unused images from removing one while it is being attached.
-  const owned = await client.query('SELECT id FROM question_images WHERE id = ANY($1::uuid[]) AND host_id = $2 FOR SHARE', [ids, hostId]);
+  const owned = await client.query(
+    `SELECT i.id FROM question_images i WHERE i.id = ANY($1::uuid[]) AND (i.host_id = $2
+        OR EXISTS (SELECT 1 FROM questions x JOIN quizzes z ON z.id = x.quiz_id WHERE x.image_id = i.id AND z.host_id = $2)) FOR SHARE OF i`, [ids, hostId]);
   return owned.rowCount === ids.length;
 }
 
