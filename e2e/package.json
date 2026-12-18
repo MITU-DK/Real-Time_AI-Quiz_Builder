@@ -1,0 +1,13 @@
+{
+  "name": "quizarena-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "End-to-end tests: a real browser plays a whole game against a real backend",
+  "scripts": {
+    "test": "playwright test",
+    "test:local": "bash run-local.sh"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
