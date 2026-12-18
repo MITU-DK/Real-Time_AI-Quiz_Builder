@@ -1,69 +1,69 @@
-# QuizArena — Load Test
+# QuizArena — Load Tests
 
-Validates that the Socket.IO game server can sustain **500 concurrent WebSocket connections** under a simulated player flood.
+`load-test.js` drives the Socket.IO `/game` namespace with virtual players and **exits non-zero when a threshold is violated**, so it can gate a pipeline.
 
-## Files
+## Scenarios
 
-| File | Purpose |
-|------|---------|
-| `load-test.js` | Custom Node.js load test harness |
-| `results.json` | Output from the last test run (auto-generated) |
-
-## How It Works
-
-The script spawns up to 500 virtual players in a ramp-up pattern:
-
-1. **Connect** to the `/game` Socket.IO namespace on `localhost:3001`
-2. **Emit** `join_room` with the game PIN and a unique nickname
-3. **Listen** for the `player_joined` acknowledgement from the server
-4. **Hold** the open WebSocket connection for 30 seconds (simulates real concurrent load)
-5. **Disconnect** cleanly
-
-## Prerequisites
-
-1. Backend must be running locally (`cd backend && npm run dev`)
-2. Redis must be running (`docker run -d --name quiz_redis -p 6379:6379 redis:latest`)
-3. Create a game session via the frontend or API and get a **Game PIN**
-
-## Running the Test
+| `SCENARIO` | What it does | Required env |
+|---|---|---|
+| `lobby` (default) | Ramps up `MAX_USERS` bots that join an existing lobby and hold their connections | `TEST_PIN` |
+| `game` | Creates a game over REST, joins the bots, starts it as the host and has every bot answer every question until `game_over` | `QUIZ_ID` and `HOST_TOKEN` (or `HOST_EMAIL` + `HOST_PASSWORD`) |
 
 ```bash
-TEST_PIN=<your-pin> node load-tests/load-test.js
+# Lobby flood
+TEST_PIN=123456 MAX_USERS=500 RAMP_SECS=30 HOLD_SECS=30 node load-tests/load-test.js
+
+# Full game: join, start, answer every question, finish
+SCENARIO=game HOST_TOKEN=<jwt> QUIZ_ID=1 MAX_USERS=100 node load-tests/load-test.js
 ```
 
-To override target URL or user count:
+Optional: `TARGET_URL`, `JOIN_TIMEOUT_MS`, `GAME_TIMEOUT_SECS`, `MIN_SUCCESS_RATE` (default 99), `MAX_P95_MS` (default 1500).
+
+No host account yet? `eval "$(TARGET_URL=http://localhost:3001 node load-tests/seed.js)"` registers a throwaway host and a 3-question quiz on a **local or test** server and exports `HOST_TOKEN` and `QUIZ_ID`.
+
+### Surviving a lost backend instance (chaos)
 
 ```bash
-TARGET_URL=http://localhost:3001 MAX_USERS=500 TEST_PIN=123456 node load-tests/load-test.js
+SCENARIO=game CHAOS_CMD="docker compose -f deploy/scale/docker-compose.yml kill backend2" \
+  TARGET_URL=http://localhost:8080 HOST_TOKEN=<jwt> QUIZ_ID=1 MAX_USERS=40 node load-tests/load-test.js
 ```
 
-## Verified Results
+`CHAOS_CMD` is run once, when the host first sees `question_start`. `RECONNECT=1` turns on reconnecting bots without a chaos command. With either, bots and the host reconnect and resume their session (`rejoin_room`, `join_as_host`), and a bot answers again from the resumed snapshot if it missed the question. The run then also requires that `chaosDisconnects` equals `reconnected`, that every joined bot saw `game_over`, and that the final standings each bot saw equal the results stored by the server (`standingsMatch`, printed under `detail.standings`). Every game run, chaos or not, makes the standings comparison.
 
-Tested locally on a single Node.js server process (no Redis adapter, single instance):
+## What is counted
 
-```
-════════════════════════════════════════════════════
-  📊  LOAD TEST RESULTS
-════════════════════════════════════════════════════
-  Total users launched    : 500
-  Sockets connected       : 500
-  Successfully joined     : 500
-  Errors                  : 0
-  Peak concurrent conns   : 500
-  Success rate            : 100.0%
-  Test duration           : 62.3s
-────────────────────────────────────────────────────
-  Latency p50 (median)    : 36ms
-  Latency p95             : 97ms
-  Latency p99             : 118ms
-════════════════════════════════════════════════════
-```
+| Counter | Meaning |
+|---|---|
+| `attempted` | bots launched |
+| `connected` | sockets that ever connected (cumulative) |
+| `live` / `peak` | sockets connected now / the most at once. `live` falls on disconnect |
+| `joined` | bots whose own join was acknowledged by the private `player_registered` event |
+| `failed` | join errors, connection errors, timeouts. Each failure is also listed by reason |
+| `unexpectedDisconnects` | registered bots that lost their socket before the run ended (outside chaos mode) |
+| `chaosDisconnects` / `reconnected` | chaos mode: connections lost after joining / sessions resumed. They must be equal |
+| `answersAccepted` / `answersSent` | game scenario: receipts with status `accepted` vs. answers sent |
+| `gameOverSeen` | game scenario: bots that received `game_over` |
 
-**Zero errors. Zero crashes. Sub-120ms join latency even at p99.**
+Bot nicknames include a per-run ID, so repeated runs against one lobby do not collide. The run fails when join success is below `MIN_SUCCESS_RATE`, join p95 exceeds `MAX_P95_MS`, any registered bot disconnects early, or (game scenario) a bot misses `game_over` or answers go unaccepted. The latest results are written to `last-run.json` (untracked).
 
-## Architecture Notes
+## Verified runs
 
-- Each `join_room` triggers an `INSERT INTO participants` in PostgreSQL + 4 atomic Redis writes (`SADD`, `HSET` ×2, `EXPIRE` ×2)
-- The server broadcasts `player_joined` to all sockets in the room via `namespace.to(pin).emit()`
-- Leaderboard scoring uses `ZINCRBY` — O(log N) per answer, race-condition-free
-- To scale beyond one server: attach the [Redis adapter](https://socket.io/docs/v4/redis-adapter/) for distributed pub/sub across instances
+Local verification on one machine, one server process, disposable PostgreSQL 16 and Redis 7 (17 December 2026):
+
+| Scenario | Result |
+|---|---|
+| `lobby`, 40 bots | 40/40 joined, 0 failed, join p95 48 ms |
+| `game`, 25 bots, 3 questions | 25/25 joined, 75/75 answers accepted, 25/25 saw `game_over`, answer p95 81 ms |
+| `lobby`, nonexistent PIN | exit code 1, `join success 0.0% < 99%` |
+
+These are smoke-scale runs that prove the harness measures what it claims. They are not capacity figures: rerun at the size you intend to support before quoting a number.
+
+`results.lobby-baseline.json` is the October 2026 500-user lobby measurement from the previous harness, which did not decrement its connected counter, treated timeouts as successes and used a room broadcast as its receipt. Treat it as a historical lobby-join figure, not a benchmark.
+
+### Two backends behind nginx (17 December 2026)
+
+Same machine, `deploy/scale/` stack (2 backends, nginx, PostgreSQL 16, Redis 7): a 40-bot 3-question game had 40/40 joined, 120/120 answers accepted, 40/40 `game_over`, standings equal to the stored results, join p95 35 ms and answer p95 107 ms. Six runs killed one backend while the first question was open (3 per instance): every time, the 20 bots on the dead instance resumed on the other, all answers were accepted, all 40 bots saw `game_over` and the standings matched. These are smoke runs, not capacity figures.
+
+## Scaling note
+
+One backend instance and two behind nginx are both covered by these scenarios; see the root README's Scaling section for how to start the two-instance setup and for the measured results.
