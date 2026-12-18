@@ -34,11 +34,22 @@ export interface QuestionStartPayload {
   tDeadline: number;               // absolute UTC millisecond when answers stop being accepted
 }
 
+// One team's standing: the average of its members' scores (members with no team are never counted).
+export interface TeamStanding {
+  teamIndex: number;
+  name: string;
+  members: number;
+  average: number;
+}
+
 // One row in the leaderboard (used in QuestionEndPayload and GameOverPayload)
 export interface LeaderboardEntry {
   playerId: number;
   nickname: string;
   score: number;
+  streak?: number;     // question_end only: consecutive correct answers after this question
+  bonus?: number;      // question_end only: this question's streak bonus (already inside score)
+  teamIndex?: number | null;
 }
 export interface SyncTimeResponsePayload {
   t0: number; // echoed back so the client can compute round-trip time
@@ -59,6 +70,9 @@ export interface ReconciliationPayload {
   answerCount: number;
   correctOptionIndex: number | null;
   leaderboard: LeaderboardEntry[];
+  teamCount: number;
+  assignments: { playerId: number; teamIndex: number }[];
+  teams: TeamStanding[];
 }
 
 // ─── Phase 4: Game Loop Payloads 
@@ -88,11 +102,13 @@ export interface QuestionEndPayload {
   questionIndex: number;
   correctOptionIndex: number;
   leaderboard: LeaderboardEntry[]; // sorted highest score first
+  teams: TeamStanding[];           // empty when the game has no teams
 }
 
 // Server → all clients: the entire game is over
 export interface GameOverPayload {
   finalLeaderboard: LeaderboardEntry[];
+  teams: TeamStanding[];
 }
 
 // ─── Socket.IO Event Maps
@@ -108,6 +124,9 @@ export interface ClientToServerEvents {
   join_as_host: (payload: JoinAsHostPayload) => void;   // host enters the socket room
   sync_time: (payload: SyncTimePayload) => void;     // NTP clock handshake
   start_game: (payload: { pin: string }) => void;     // host requests the game to start (backend owns the countdown)
+  set_teams: (payload: { pin: string; teamCount: number }) => void;                   // host: 0 = off, else 2–4 teams
+  move_player: (payload: { pin: string; playerId: number; teamIndex: number }) => void; // host: lobby only
+  send_reaction: (payload: { pin: string; emoji: string }) => void; // player sends an emoji to the host screen
   submit_answer: (payload: SubmitAnswerPayload, acknowledge?: (receipt: AnswerReceipt) => void) => void; // player submits their choice
 }
 
@@ -127,6 +146,8 @@ export interface ServerToClientEvents {
   question_start: (data: QuestionStartPayload) => void;
   question_end: (data: QuestionEndPayload) => void;
   game_over: (data: GameOverPayload) => void;
+  teams_updated: (data: { teamCount: number; assignments: { playerId: number; teamIndex: number }[] }) => void;
+  reaction: (data: { emoji: string; nickname: string }) => void; // host room only
 }
 
 // ─── Socket Metadata 

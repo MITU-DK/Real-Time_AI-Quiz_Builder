@@ -1,12 +1,87 @@
 import rateLimit from 'express-rate-limit';
+import { sharedLimiterOptions } from './rateLimitStore';
 
-// Limit quiz generation to 5 requests per 15 minutes per IP
+// Limit quiz generation to 5 requests per 5 minutes per IP
 export const quizGenerationLimiter = rateLimit({
-  windowMs: 5 * 60 * 1000, // 15 minutes
-  max: 5, // Limit each IP to 5 requests per `window` (here, per 15 minutes)
+  ...sharedLimiterOptions('generate'),
+  windowMs: 5 * 60 * 1000,
+  max: 5,
   message: {
-    error: 'Too many quizzes generated from this IP, please try again after 15 minutes.'
+    error: 'Too many quizzes generated from this IP, please try again in 5 minutes.'
   },
   standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
   legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+});
+
+const FIFTEEN_MINUTES = 15 * 60 * 1000;
+
+const emailOf = (body: unknown) => {
+  const email = (body as { email?: unknown } | undefined)?.email;
+  return typeof email === 'string' ? email.trim().toLowerCase().slice(0, 255) : '';
+};
+
+// Credential guessing is bounded per account and per IP. Only failed attempts
+// count, so a classroom of teachers behind one Wi-Fi address can all sign in
+// and a successful login or page refresh never consumes the budget.
+export const loginAccountLimiter = rateLimit({
+  ...sharedLimiterOptions('login-account'),
+  windowMs: FIFTEEN_MINUTES,
+  max: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `${req.ip}|${emailOf(req.body)}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many failed sign-in attempts for this account. Please wait 15 minutes.' },
+});
+
+export const loginIpLimiter = rateLimit({
+  ...sharedLimiterOptions('login-ip'),
+  windowMs: FIFTEEN_MINUTES,
+  max: 100,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many failed sign-in attempts from this network. Please wait 15 minutes.' },
+});
+
+export const registerLimiter = rateLimit({
+  ...sharedLimiterOptions('register'),
+  windowMs: 60 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many accounts created from this network. Please try again later.' },
+});
+
+// Homework students have no account and a whole class shares one school address, so the per-address budget is
+// generous; the strict limits are per attempt token (one runaway client) and on starting attempts.
+export const studentIpLimiter = rateLimit({
+  ...sharedLimiterOptions('student-ip'),
+  windowMs: FIFTEEN_MINUTES,
+  max: 3000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests from this network. Please try again later.' },
+});
+
+export const attemptStartLimiter = rateLimit({
+  ...sharedLimiterOptions('attempt-start'),
+  windowMs: FIFTEEN_MINUTES,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many attempts started from this network. Please try again later.' },
+});
+
+export const attemptTokenLimiter = rateLimit({
+  ...sharedLimiterOptions('attempt-token'),
+  windowMs: 60 * 1000,
+  max: 120,
+  keyGenerator: (req) => {
+    const token = req.header('x-attempt-token');
+    return typeof token === 'string' && /^[a-f0-9]{64}$/.test(token) ? token : `ip:${req.ip}`;
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Slow down a little.' },
 });

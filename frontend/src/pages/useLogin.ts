@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { loginUser, registerUser } from '../services/api';
+import { errorMessage, loginUser, registerUser } from '../services/api';
 import { useAuthStore } from '../store/useAuthStore';
 
 export const useLogin = () => {
@@ -20,16 +20,13 @@ export const useLogin = () => {
     setLoading(true);
 
     try {
-      let data;
-      if (isRegister) {
-        data = await registerUser(email, password, displayName);
-      } else {
-        data = await loginUser(email, password);
-      }
+      const data = isRegister
+        ? await registerUser(email, password, displayName)
+        : await loginUser(email, password);
       login(data.token, data.user);
       navigate('/dashboard');
-    } catch (err: any) {
-      setError(err.message || 'Something went wrong.');
+    } catch (err) {
+      setError(errorMessage(err, 'Something went wrong.'));
     } finally {
       setLoading(false);
     }

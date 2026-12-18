@@ -1,3 +1,4 @@
+import { logger } from './logger';
 import { validateDraft } from '../schemas/quizValidation';
 import { groq } from '../config/groq';
 
@@ -50,7 +51,7 @@ Rules:
 
     return validateDraft(responseContent, numQuestions, difficulty);
   } catch (error) {
-    console.error('Error in AI Quiz Generation:', error);
+    logger.error('ai_generation_failed', { err: error });
     throw new Error('Failed to generate quiz from AI service');
   }
 };

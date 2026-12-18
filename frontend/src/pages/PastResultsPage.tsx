@@ -1,38 +1,54 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getGameResults } from '../services/api';
-import type { GameResultEntry } from '../types';
+import { errorMessage, getGameReport, getGameResults } from '../services/api';
+import { downloadCsv, questionsCsv, standingsCsv } from '../services/report';
+import TeamStandings from '../components/shared/TeamStandings';
+import type { GameReport, GameResultEntry, TeamStanding } from '../types';
+import QuestionBars from '../components/host/QuestionBars';
 import LeaderboardRow from '../components/shared/LeaderboardRow';
+import Confetti from '../components/shared/Confetti';
+import Podium from '../components/shared/Podium';
 
-const MEDALS = ['🥇', '🥈', '🥉'];
-const PODIUM_ORDER = [1, 0, 2]; // silver on left, gold in middle, bronze on right
-const PODIUM_HEIGHTS = ['h-36', 'h-44', 'h-28'];
-const CONFETTI_COLORS = ['#ef4444', '#3b82f6', '#f59e0b', '#22c55e', '#8b5cf6'];
 
 const PastResultsPage = () => {
   const { pin } = useParams<{ pin: string }>();
   const navigate = useNavigate();
   
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [players, setPlayers] = useState<GameResultEntry[]>([]);
+  const [loaded, setLoaded] = useState<{ pin: string; players: GameResultEntry[]; teams: TeamStanding[]; error: string | null } | null>(null);
+  const [tab, setTab] = useState<'standings' | 'questions'>('standings');
+  const [report, setReport] = useState<{ pin: string; data: GameReport | null; error: string | null } | null>(null);
 
   useEffect(() => {
     if (!pin) return;
-
-    const fetchResults = async () => {
-      try {
-        const data = await getGameResults(pin);
-        setPlayers(data.players);
-      } catch (err: any) {
-        setError(err.message || 'Failed to fetch game results');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchResults();
+    // A new PIN aborts the old request; results are keyed by PIN so none can show under another.
+    const controller = new AbortController();
+    getGameResults(pin, controller.signal)
+      .then((data) => setLoaded({ pin, players: data.players, teams: data.teams, error: null }))
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setLoaded({ pin, players: [], teams: [], error: errorMessage(err, 'Failed to fetch game results') });
+      });
+    return () => controller.abort();
   }, [pin]);
+
+  // The report is fetched the first time its tab is opened.
+  useEffect(() => {
+    if (!pin || tab !== 'questions' || report?.pin === pin) return;
+    const controller = new AbortController();
+    getGameReport(pin, controller.signal)
+      .then(data => setReport({ pin, data, error: null }))
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setReport({ pin, data: null, error: errorMessage(err, 'Could not load the report.') });
+      });
+    return () => controller.abort();
+  }, [pin, tab, report?.pin]);
+
+  const shownReport = report?.pin === pin ? report : null;
+  const reportData = shownReport?.data ?? null;
+  const current = loaded?.pin === pin ? loaded : null;
+  const loading = !!pin && !current;
+  const error = pin ? current?.error ?? null : 'Game PIN is missing.';
+  const players = current?.players ?? [];
+  const teams = current?.teams ?? [];
 
   if (loading) {
     return (
@@ -57,60 +73,70 @@ const PastResultsPage = () => {
   }
 
   const ranked = players.filter(player => player.finalRank !== null);
-  const top3 = ranked.slice(0, 3);
+  const unranked = players.filter(player => player.finalRank === null);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-amber-50 to-orange-50 flex flex-col items-center justify-center p-8 relative overflow-hidden">
-      {/* Confetti particles */}
-      {Array.from({ length: 20 }).map((_, i) => (
-        <div
-          key={i}
-          className="absolute w-3 h-3 rounded-full pointer-events-none"
-          style={{
-            left: `${(i / 20) * 100}%`,
-            backgroundColor: CONFETTI_COLORS[i % 5],
-            animation: `confetti-fall ${2 + (i % 3)}s linear ${(i % 4) * 0.5}s infinite`,
-          }}
-        />
-      ))}
+      <Confetti />
 
       <h2 className="text-4xl font-bold text-slate-800 font-[Outfit] mb-2 animate-fade-in z-10">
         🏆 Results for PIN: {pin}
       </h2>
-      <p className="text-slate-500 mb-10 animate-fade-in z-10">Historical Standings</p>
+      <p className="text-slate-500 mb-6 animate-fade-in z-10">Historical Standings</p>
 
-      {/* Podium */}
-      <div className="flex items-end gap-4 mb-10 z-10">
-        {PODIUM_ORDER.map((podiumIdx, colIdx) => {
-          const entry = top3[podiumIdx];
-          if (!entry) return null;
-          return (
-            <div
-              key={podiumIdx}
-              className="flex flex-col items-center animate-slide-up"
-              style={{ animationDelay: `${colIdx * 200}ms` }}
-            >
-              <span className="text-4xl mb-2">{MEDALS[podiumIdx]}</span>
-              <p className="font-bold text-slate-800 font-[Outfit] text-lg">{entry.nickname}</p>
-              <p className="text-sm text-slate-500 mb-2">{entry.score} pts</p>
-              <div className={`w-24 ${PODIUM_HEIGHTS[podiumIdx]} bg-blue-${podiumIdx === 1 ? '600' : podiumIdx === 0 ? '500' : '400'} rounded-t-xl shadow-lg`} />
-            </div>
-          );
-        })}
+      <div role="tablist" aria-label="Results view" className="flex gap-2 mb-8 z-10">
+        {(['standings', 'questions'] as const).map(name => (
+          <button key={name} role="tab" id={`tab-${name}`} aria-selected={tab === name} aria-controls={`panel-${name}`}
+            onClick={() => setTab(name)}
+            className={`px-5 py-2 rounded-xl font-semibold cursor-pointer transition-colors ${tab === name ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'}`}>
+            {name === 'standings' ? 'Standings' : 'Questions'}
+          </button>
+        ))}
       </div>
 
-      {/* Rest of leaderboard */}
-      {ranked.length > 3 && (
+      {tab === 'questions' ? (
+        <div role="tabpanel" id="panel-questions" aria-labelledby="tab-questions" className="w-full flex flex-col items-center mb-8">
+          {!shownReport && <p className="text-slate-500 animate-pulse">Loading the report…</p>}
+          {shownReport?.error && <p className="text-red-500 font-bold">{shownReport.error}</p>}
+          {reportData && <>
+            <div className="flex gap-3 mb-6 z-10">
+              <button onClick={() => downloadCsv(`quizarena-${pin}-standings.csv`, standingsCsv(reportData.players))}
+                className="px-4 py-2 bg-white text-blue-600 font-semibold rounded-xl shadow cursor-pointer">Download standings CSV</button>
+              <button onClick={() => downloadCsv(`quizarena-${pin}-questions.csv`, questionsCsv(reportData.questions))}
+                className="px-4 py-2 bg-white text-blue-600 font-semibold rounded-xl shadow cursor-pointer">Download questions CSV</button>
+            </div>
+            <QuestionBars questions={reportData.questions} />
+          </>}
+        </div>
+      ) : (
+      <div role="tabpanel" id="panel-standings" aria-labelledby="tab-standings" className="w-full flex flex-col items-center">
+      <Podium entries={ranked.map(({ playerId, nickname, score, finalRank }) => ({ playerId, nickname, score, rank: finalRank! }))} />
+
+      {/* Rest of the ranked players */}
+      {ranked.some(entry => entry.finalRank! > 3) && (
         <div className="w-full max-w-lg space-y-2 z-10 mb-8">
-          {ranked.slice(3).map((entry, i) => (
-            <LeaderboardRow key={entry.playerId} entry={entry} rank={entry.finalRank || i + 4} delay={i * 80} />
+          {ranked.filter(entry => entry.finalRank! > 3).map((entry, i) => (
+            <LeaderboardRow key={entry.playerId} entry={entry} rank={entry.finalRank!} delay={i * 80} />
           ))}
         </div>
       )}
 
-      {players.filter(p => p.finalRank === null).map(p => (
-        <p key={p.playerId}>{p.nickname} · Unranked</p>
-      ))}
+      <div className="mb-8"><TeamStandings teams={teams} /></div>
+
+      {unranked.length > 0 && (
+        <section className="w-full max-w-lg z-10 mb-8" aria-label="Unranked players">
+          <h3 className="text-sm font-semibold text-slate-500 mb-2">Unranked (joined but never entered the game)</h3>
+          <ul className="space-y-2">
+            {unranked.map(player => (
+              <li key={player.playerId} className="flex items-center justify-between rounded-xl border border-slate-200 bg-white/70 px-4 py-3 text-slate-600">
+                <span>{player.nickname}</span><span>{player.score} pts</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      </div>
+      )}
 
       {/* Back to dashboard */}
       <div className="mt-4 z-10">

@@ -4,6 +4,8 @@ import { useGameStore } from '../store/useGameStore';
 import { connectSocket, disconnectSocket } from '../services/socket';
 import { useSyncTimer } from '../hooks/useSyncTimer';
 import { useGameSocket } from '../hooks/useGameSocket';
+import { useCountdown } from '../hooks/useCountdown';
+import { streakMessage } from '../services/liveExtras';
 
 export const usePlayerGame = () => {
   const { pin } = useParams<{ pin: string }>();
@@ -21,11 +23,15 @@ export const usePlayerGame = () => {
   const leaderboard = useGameStore((s) => s.leaderboard);
   const finalLeaderboard = useGameStore((s) => s.finalLeaderboard);
   const submitAnswer = useGameStore((s) => s.submitAnswer);
+  const teamCount = useGameStore((s) => s.teamCount);
+  const assignments = useGameStore((s) => s.assignments);
+  const teams = useGameStore((s) => s.teams);
   const setPin = useGameStore((s) => s.setPin);
   const setMyPlayer = useGameStore((s) => s.setMyPlayer);
   const setPhase = useGameStore((s) => s.setPhase);
 
-  const [countdown, setCountdown] = useState<number | null>(null);
+  const [countdownDeadline, setCountdownDeadline] = useState<number | null>(null);
+  const countdown = useCountdown(countdownDeadline);
 
   // Registers all socket listeners, removes them on unmount
   useGameSocket(pin);
@@ -59,20 +65,8 @@ export const usePlayerGame = () => {
     socket.on('connect', rejoin);
     if (socket.connected) rejoin();
 
-    // Listen for countdown — tDeadline comes from the backend so all phones are perfectly in sync
-    let tickTimer: ReturnType<typeof setTimeout>;
-    socket.on('show_countdown', ({ tDeadline }) => {
-      const tick = () => {
-        const secsLeft = Math.ceil((tDeadline - Date.now()) / 1000);
-        if (secsLeft <= 0) {
-          setCountdown(null);
-        } else {
-          setCountdown(secsLeft);
-          tickTimer = setTimeout(tick, 200); // re-check every 200ms so a lagging phone self-corrects instantly
-        }
-      };
-      tick(); // run once immediately so the number appears without a 200ms delay
-    });
+    // The deadline comes from the backend, so every phone counts down to the same moment.
+    socket.on('show_countdown', ({ tDeadline }) => setCountdownDeadline(tDeadline));
 
     // NTP clock sync
     socket.emit('sync_time', { t0: Date.now() });
@@ -82,7 +76,6 @@ export const usePlayerGame = () => {
     return () => {
       socket.off('connect', rejoin);
       socket.off('show_countdown');
-      clearTimeout(tickTimer);
       disconnectSocket();
       useGameStore.getState().resetGame();
     };
@@ -91,6 +84,11 @@ export const usePlayerGame = () => {
   const wasCorrect = myAnswer === correctOptionIndex;
   const correctOptionText =
     correctOptionIndex !== null && currentQuestion ? currentQuestion.options[correctOptionIndex] : null;
+
+  // This player's team (null when teams are off or not placed yet) and their streak line after a round.
+  const myTeamIndex = myPlayerId !== null && teamCount > 0 ? assignments[myPlayerId] ?? null : null;
+  const myEntry = leaderboard.find(entry => entry.playerId === myPlayerId);
+  const streakText = streakMessage(myEntry?.streak, myEntry?.bonus);
 
   return {
     pin,
@@ -108,6 +106,9 @@ export const usePlayerGame = () => {
     timeRemaining,
     wasCorrect,
     correctOptionText,
-    countdown
+    countdown,
+    teams,
+    myTeamIndex,
+    streakText
   };
 };

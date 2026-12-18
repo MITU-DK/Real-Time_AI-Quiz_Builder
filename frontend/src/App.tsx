@@ -1,3 +1,7 @@
+import AssignmentPlayPage from './pages/AssignmentPlayPage';
+import AssignmentPage from './pages/AssignmentPage';
+import ProjectorPage from './pages/ProjectorPage';
+import PhaseAnnouncer from './components/shared/PhaseAnnouncer';
 import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './store/useAuthStore';
@@ -19,7 +23,7 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
 function GameScreen({ children, back }: { children: React.ReactNode; back: string }) {
   const error = useGameStore(state => state.error);
-  return <>{error && <div role="alert" className="fixed top-2 inset-x-2 z-50 mx-auto max-w-lg rounded bg-white p-3 shadow">
+  return <><PhaseAnnouncer />{error && <div role="alert" className="fixed top-2 inset-x-2 z-50 mx-auto max-w-lg rounded bg-white p-3 shadow">
     {error} <Link className="underline" to={back}>Leave game</Link>
   </div>}{children}</>;
 }
@@ -29,8 +33,8 @@ const App = () => {
 
   // Restore auth session on app start.
   useEffect(() => {
-    hydrate();
-  }, []);
+    void hydrate();
+  }, [hydrate]);
 
   return (
     <BrowserRouter>
@@ -38,12 +42,15 @@ const App = () => {
         {/* --------Public routes-------- */}
         <Route path="/" element={<LoginPage />} />
         <Route path="/play" element={<PlayerJoinPage />} />
+        <Route path="/a/:code" element={<AssignmentPlayPage />} />
         <Route path="/play/:pin" element={<GameScreen back="/play"><PlayerGamePage /></GameScreen>} />
 
         {/*---------- Protected host route-----------s */}
         <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         <Route path="/host/:pin" element={<ProtectedRoute><GameScreen back="/dashboard"><HostGamePage /></GameScreen></ProtectedRoute>} />
+        <Route path="/host/:pin/screen" element={<ProtectedRoute><GameScreen back="/dashboard"><ProjectorPage /></GameScreen></ProtectedRoute>} />
         <Route path="/results/:pin" element={<ProtectedRoute><PastResultsPage /></ProtectedRoute>} />
+        <Route path="/assignment/:id" element={<ProtectedRoute><AssignmentPage /></ProtectedRoute>} />
         <Route path="/quiz/:id" element={<ProtectedRoute><QuizDetailPage /></ProtectedRoute>} />
       </Routes>
     </BrowserRouter>

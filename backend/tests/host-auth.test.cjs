@@ -26,7 +26,7 @@ function lobby(t) {
   const query = t.mock.method(pool, 'query', async (sql) => ({
     rows: sql.includes('INSERT INTO participants') ? [{ id: 5 }] : [session],
   }));
-  for (const method of ['hlen', 'hset']) {
+  for (const method of ['hlen', 'hset', 'expire']) {
     t.mock.method(redis, method, async () => 1);
   }
   t.mock.method(redis, 'hkeys', async () => []);
@@ -38,7 +38,7 @@ function lobby(t) {
 test('authenticated owner can start only the lobby they joined', async (t) => {
   const { handlers, socket, room } = lobby(t);
   await handlers.join_as_host({ pin, token: signToken(12, 'owner@example.test') });
-  assert.deepEqual(socket.join.mock.calls[0].arguments, [pin]);
+  assert.deepEqual(socket.join.mock.calls[0].arguments, [[pin, pin + ':host']]);
   await handlers.start_game({ pin: '654321' });
   assert.equal(room.emit.mock.callCount(), 0);
   await handlers.start_game({ pin });

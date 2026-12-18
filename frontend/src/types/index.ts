@@ -26,16 +26,31 @@ export interface LeaderboardEntry {
   playerId: number;
   nickname: string;
   score: number;
+  streak?: number;   // question_end only: consecutive correct answers after this question
+  bonus?: number;    // question_end only: this question's streak bonus
+  teamIndex?: number | null;
 }
+
+// One team's standing: the average of its members' scores.
+export interface TeamStanding {
+  teamIndex: number;
+  name: string;
+  members: number;
+  average: number;
+}
+
+export interface TeamAssignment { playerId: number; teamIndex: number }
 
 export interface QuestionEndPayload {
   questionIndex: number;
   correctOptionIndex: number;
   leaderboard: LeaderboardEntry[];
+  teams: TeamStanding[];
 }
 
 export interface GameOverPayload {
   finalLeaderboard: LeaderboardEntry[];
+  teams: TeamStanding[];
 }
 
 export interface SyncTimeResponsePayload {
@@ -55,6 +70,9 @@ export interface ReconciliationPayload {
   answerCount: number;
   correctOptionIndex: number | null;
   leaderboard: LeaderboardEntry[];
+  teamCount: number;
+  assignments: TeamAssignment[];
+  teams: TeamStanding[];
 }
 
 //  REST API Types 
@@ -102,12 +120,14 @@ export interface GameResultEntry {
   nickname: string;
   score: number;
   finalRank: number | null;
+  teamIndex: number | null;
 }
 
 export interface GameResultsResponse {
   pin: string;
   status: string;
   players: GameResultEntry[];
+  teams: TeamStanding[];
 }
 
 //  Game State Types 
@@ -139,4 +159,98 @@ export interface QuizDraft {
   questions: Pick<QuizRow, 'question_text' | 'options' | 'correct_option_index'>[];
   points: number;
   time_limit_seconds: number;
+}
+
+export interface QuizPage {
+  quizzes: Quiz[];
+  total: number;
+  nextCursor: number | null;
+}
+
+export interface SessionSummary {
+  id: number;
+  pin: string;
+  status: 'in_progress' | 'game_finished';
+  created_at: string;
+  finished_at: string | null;
+  quiz_id: number;
+  quiz_title: string;
+  player_count: number;
+}
+
+export interface SessionPage {
+  sessions: SessionSummary[];
+  nextCursor: number | null;
+}
+
+export interface QuizEdit {
+  id: number;
+  question_text: string;
+  options: string[];
+  correct_option_index: number;
+}
+
+export interface ReportQuestion {
+  questionId: number;
+  order: number;
+  text: string;
+  options: string[];
+  correctOptionIndex: number;
+  answered: number;
+  correctPercent: number;
+  averageTimeMs: number | null;
+  optionCounts: number[];
+  mostChosenWrongOption: number | null;
+}
+
+export interface ReportPlayer {
+  playerId: number;
+  nickname: string;
+  score: number;
+  finalRank: number | null;
+  correctAnswers: number;
+  answered: number;
+}
+
+export interface GameReport {
+  pin?: string;   // a live game
+  code?: string;  // a homework assignment
+  questions: ReportQuestion[];
+  players: ReportPlayer[];
+}
+
+// Homework mode
+
+export interface AssignmentInfo { title: string; deadline: string; open: boolean; questionCount: number }
+
+export interface AttemptQuestion { index: number; text: string; options: string[]; timeLimitSeconds: number; msLeft: number }
+
+export interface AttemptState {
+  nickname: string;
+  score: number;
+  answered: number;
+  total: number;
+  phase: 'question' | 'finished';
+  question?: AttemptQuestion;
+}
+
+export interface AttemptAnswerResult {
+  status: 'accepted' | 'late' | 'duplicate' | 'wrong_question';
+  correct?: boolean;
+  correctOptionIndex?: number;
+  pointsAwarded?: number;
+  state: AttemptState;
+}
+
+export interface AssignmentSummary {
+  id: number; code: string; quizTitle: string; deadline: string; open: boolean; attempts: number; finished: number;
+}
+
+export interface AssignmentSubmission {
+  rank: number; nickname: string; score: number; answered: number; total: number; status: 'in_progress' | 'finished';
+}
+
+export interface AssignmentSubmissions {
+  assignment: { id: number; code: string; quizTitle: string; deadline: string; open: boolean };
+  submissions: AssignmentSubmission[];
 }

@@ -1,14 +1,17 @@
 // ─── Player: LeaderboardView ──────────────────────────────────────────────────
 // Shown between questions. Displays the player's current rank and the top 5.
 
-import type { LeaderboardEntry } from '../../types';
+import TeamStandings from '../shared/TeamStandings';
+import type { LeaderboardEntry, TeamStanding } from '../../types';
 
 interface LeaderboardViewProps {
   leaderboard: LeaderboardEntry[];
   myPlayerId: number | null;
+  teams: TeamStanding[];
+  myTeamIndex: number | null;
 }
 
-const LeaderboardView = ({ leaderboard, myPlayerId }: LeaderboardViewProps) => {
+const LeaderboardView = ({ leaderboard, myPlayerId, teams, myTeamIndex }: LeaderboardViewProps) => {
   const myRank = leaderboard.findIndex((e) => e.playerId === myPlayerId) + 1;
 
   return (
@@ -41,6 +44,7 @@ const LeaderboardView = ({ leaderboard, myPlayerId }: LeaderboardViewProps) => {
             </div>
           ))}
         </div>
+        <div className="mt-6 pb-16 text-left"><TeamStandings teams={teams} myTeamIndex={myTeamIndex} /></div>
       </div>
     </div>
   );

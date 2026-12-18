@@ -1,7 +1,8 @@
 import { GameSocket } from '../types';
+import { isReaction } from '../config/reactions';
 
 const limits = new Map(Object.entries({
-  join_room: 5, rejoin_room: 8, join_as_host: 8, start_game: 5, submit_answer: 30, sync_time: 30,
+  join_room: 5, rejoin_room: 8, join_as_host: 8, start_game: 5, submit_answer: 30, sync_time: 30, send_reaction: 30, set_teams: 20, move_player: 60,
 }));
 
 export function validateEvents(socket: GameSocket) {
@@ -28,6 +29,10 @@ export function validateEvents(socket: GameSocket) {
         (payload.resumeToken === undefined || typeof payload.resumeToken === 'string' && /^[a-f0-9]{64}$/.test(payload.resumeToken)); break;
       case 'join_as_host': valid &&= typeof payload.token === 'string' && payload.token.length <= 4096; break;
       case 'rejoin_room': valid &&= Number.isSafeInteger(payload.playerId) && payload.playerId > 0; break;
+      case 'set_teams': valid &&= [0, 2, 3, 4].includes(payload.teamCount); break;
+      case 'move_player': valid &&= Number.isSafeInteger(payload.playerId) && payload.playerId > 0 &&
+        Number.isSafeInteger(payload.teamIndex) && payload.teamIndex >= 0 && payload.teamIndex <= 3; break;
+      case 'send_reaction': valid &&= isReaction(payload.emoji); break;
       case 'submit_answer': valid &&= Number.isSafeInteger(payload.questionIndex) && payload.questionIndex >= 0 &&
         [0, 1, 2, 3].includes(payload.selectedOptionIndex); break;
     }

@@ -2,6 +2,11 @@
 // Thin fetch wrapper for all backend HTTP endpoints.
 // Automatically attaches the JWT token from localStorage.
 
+import type { JobView } from './generation';
+import type {
+  AuthResponse, GameReport, GameResultsResponse, HostGameResponse, Quiz, QuizDraft, QuizEdit, QuizPage, SessionPage,
+} from '../types';
+
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
 const getHeaders = (): HeadersInit => {
@@ -11,90 +16,108 @@ const getHeaders = (): HeadersInit => {
   return headers;
 };
 
-const handleResponse = async (res: Response) => {
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Request failed');
-  return data;
+// Carries the HTTP status so callers can tell a rejected credential (401/403)
+// from a transient failure (429, 5xx, network) without parsing messages.
+export class ApiError extends Error {
+  readonly status: number;
+  readonly data: { jobId?: unknown } | null;
+  constructor(message: string, status: number, data: { jobId?: unknown } | null = null) {
+    super(message);
+    this.data = data;
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+const FALLBACK_MESSAGES: Record<number, string> = {
+  413: 'That request is too large.',
+  429: 'Too many requests. Please wait a moment and try again.',
+  502: 'The server is temporarily unavailable. Please try again.',
+  503: 'The server is temporarily unavailable. Please try again.',
+  504: 'The server took too long to respond. Please try again.',
 };
 
-// Auth 
-
-export const registerUser = async (email: string, password: string, display_name: string) => {
-  const res = await fetch(`${API_BASE}/auth/register`, {
-    method: 'POST',
-    headers: getHeaders(),
-    body: JSON.stringify({ email, password, display_name }),
-  });
-
-  return handleResponse(res);
+// Proxies and body parsers can answer with HTML or plain text, so JSON is parsed defensively.
+const handleResponse = async <T>(res: Response): Promise<T> => {
+  const text = await res.text();
+  let data: unknown = null;
+  try { data = text ? JSON.parse(text) : null; } catch { /* non-JSON body */ }
+  if (!res.ok) {
+    const message = (data as { error?: unknown } | null)?.error;
+    throw new ApiError(
+      typeof message === 'string' ? message : FALLBACK_MESSAGES[res.status] ?? `Request failed (${res.status}).`,
+      res.status,
+      data as { jobId?: unknown } | null,
+    );
+  }
+  if (data === null) throw new ApiError('The server sent an unreadable response.', res.status);
+  return data as T;
 };
 
-export const loginUser = async (email: string, password: string) => {
-  const res = await fetch(`${API_BASE}/auth/login`, {
-    method: 'POST',
-    headers: getHeaders(),
-    body: JSON.stringify({ email, password }),
-  });
-  return handleResponse(res);
-};
+type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal; headers?: Record<string, string> };
 
-export const getMe = async () => {
-  const res = await fetch(`${API_BASE}/auth/me`, { headers: getHeaders() });
-  return handleResponse(res);
-};
+export const request = <T>(path: string, { method = 'GET', body, signal, headers }: RequestOptions = {}): Promise<T> =>
+  fetch(`${API_BASE}${path}`, {
+    method,
+    headers: { ...getHeaders(), ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  }).then(res => handleResponse<T>(res));
+
+export type QuizQuestionInput = QuizDraft['questions'][number] & { time_limit_seconds?: number; points?: number };
+
+export const errorMessage = (error: unknown, fallback: string): string =>
+  error instanceof Error && error.message ? error.message : fallback;
+
+// Auth
+
+export const registerUser = (email: string, password: string, display_name: string) =>
+  request<AuthResponse>('/auth/register', { method: 'POST', body: { email, password, display_name } });
+
+export const loginUser = (email: string, password: string) =>
+  request<AuthResponse>('/auth/login', { method: 'POST', body: { email, password } });
+
+export const getMe = () => request<AuthResponse['user']>('/auth/me');
 
 // Quizzes
 
-export const getMyQuizzes = async () => {
-  const res = await fetch(`${API_BASE}/quizzes`, { headers: getHeaders() });
-  return handleResponse(res);
+export const getMyQuizzes = (cursor?: number | null) =>
+  request<QuizPage>(`/quizzes?limit=24${cursor ? `&cursor=${cursor}` : ''}`);
+
+// Queues a generation job. If this host already has one running the server answers 409 with that job's id,
+// and we simply follow it instead of starting a second.
+export const startGeneration = async (topic: string, difficulty: string, numQuestions: number = 5) => {
+  try {
+    return await request<{ jobId: string }>('/quizzes/generate', { method: 'POST', body: { topic, difficulty, numQuestions } });
+  } catch (error) {
+    const existing = error instanceof ApiError && error.status === 409 ? error.data?.jobId : undefined;
+    if (typeof existing === 'string') return { jobId: existing };
+    throw error;
+  }
 };
 
-export const generateQuizDraft = async (topic: string, difficulty: string, numQuestions: number = 5) => {
-  const res = await fetch(`${API_BASE}/quizzes/generate`, {
-    method: 'POST',
-    headers: getHeaders(),
-    body: JSON.stringify({ topic, difficulty, numQuestions }),
-  });
-  return handleResponse(res);
-};
+export const getJob = (jobId: string) => request<JobView>(`/jobs/${encodeURIComponent(jobId)}`);
 
-export const saveQuiz = async (title: string, topic: string, difficulty: string, questions: any[]) => {
-  const res = await fetch(`${API_BASE}/quizzes`, {
-    method: 'POST',
-    headers: getHeaders(),
-    body: JSON.stringify({ title, topic, difficulty, questions }),
-  });
-  return handleResponse(res);
-};
+export const saveQuiz = (title: string, topic: string, difficulty: string, questions: QuizQuestionInput[]) =>
+  request<{ quiz: Quiz }>('/quizzes', { method: 'POST', body: { title, topic, difficulty, questions } });
 
-export const deleteQuiz = async (id: number) => {
-  const res = await fetch(`${API_BASE}/quizzes/${id}`, {
-    method: 'DELETE',
-    headers: getHeaders(),
-  });
-  return handleResponse(res);
-};
+export const deleteQuiz = (id: number) => request<{ message: string }>(`/quizzes/${id}`, { method: 'DELETE' });
 
-export const getQuizById = async (id: number) => {
-  const res = await fetch(`${API_BASE}/quizzes/${id}`, { headers: getHeaders() });
-  return handleResponse(res);
-};
+export const updateQuiz = (id: number, title: string, questions: QuizEdit[]) =>
+  request<Quiz>(`/quizzes/${id}`, { method: 'PUT', body: { title, questions } });
 
-// Game 
+export const getQuizById = (id: number, signal?: AbortSignal) => request<Quiz>(`/quizzes/${id}`, { signal });
 
-export const hostGame = async (quizId: number) => {
-  const res = await fetch(`${API_BASE}/game/host`, {
-    method: 'POST',
-    headers: getHeaders(),
-    body: JSON.stringify({ quizId }),
-  });
-  return handleResponse(res);
-};
+// Game
 
-export const getGameResults = async (pin: string) => {
-  const res = await fetch(`${API_BASE}/game/${pin}/results`, {
-    headers: getHeaders(),
-  });
-  return handleResponse(res);
-};
+export const hostGame = (quizId: number) =>
+  request<HostGameResponse>('/game/host', { method: 'POST', body: { quizId } });
+
+export const listSessions = (cursor?: number | null) =>
+  request<SessionPage>(`/game/sessions?limit=10${cursor ? `&cursor=${cursor}` : ''}`);
+
+export const getGameReport = (pin: string, signal?: AbortSignal) =>
+  request<GameReport>(`/game/${encodeURIComponent(pin)}/report`, { signal });
+
+export const getGameResults = (pin: string, signal?: AbortSignal) =>
+  request<GameResultsResponse>(`/game/${encodeURIComponent(pin)}/results`, { signal });

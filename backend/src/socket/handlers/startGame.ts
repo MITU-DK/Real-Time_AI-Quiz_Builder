@@ -1,3 +1,4 @@
+import { logger } from '../../services/logger';
 import { Namespace, Socket } from 'socket.io';
 import pool from '../../db/pool';
 import {
@@ -39,7 +40,7 @@ export const handleStartGame = (namespace: GameNamespace, socket: GameSocket): v
 
     }
     catch (err) {
-      console.error('[game] start_game error:', err);
+      logger.error('game_start_failed', { err });
       socket.emit('error', 'Failed to start the game.');
     }
 

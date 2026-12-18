@@ -45,16 +45,19 @@ const PlayerJoinPage = () => {
             </div>
 
             {error && (
-              <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-700">
+              <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-700">
                 {error}
               </div>
             )}
 
             <form onSubmit={handleJoin} className="space-y-5">
               <div>
-                <label className="mb-2 block text-sm font-semibold text-slate-700">Game PIN</label>
+                <label htmlFor="game-pin" className="mb-2 block text-sm font-semibold text-slate-700">Game PIN</label>
                 <input
+                  id="game-pin"
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
                   value={pin}
                   onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-center font-[Outfit] text-2xl font-bold tracking-[0.22em] text-slate-950 outline-none transition placeholder:text-slate-300 focus:border-slate-950 focus:ring-4 focus:ring-slate-200"
@@ -65,9 +68,11 @@ const PlayerJoinPage = () => {
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-semibold text-slate-700">Nickname</label>
+                <label htmlFor="nickname" className="mb-2 block text-sm font-semibold text-slate-700">Nickname</label>
                 <input
+                  id="nickname"
                   type="text"
+                  autoComplete="nickname"
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value.slice(0, 20))}
                   className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-4 focus:ring-slate-200"

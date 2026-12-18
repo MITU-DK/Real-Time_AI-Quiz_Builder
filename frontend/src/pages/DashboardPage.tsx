@@ -1,11 +1,16 @@
+import { useState } from 'react';
 import DraftReview from '../components/host/DraftReview';
+import AssignHomework from '../components/homework/AssignHomework';
+import HomeworkSection from '../components/homework/HomeworkSection';
 import { useDashboard } from './useDashboard';
 
 const DashboardPage = () => {
+  // Bumped when a homework assignment is created so the Homework list reloads.
+  const [homeworkVersion, setHomeworkVersion] = useState(0);
   const {
     quizzes,
     loading,
-    generating,
+    generating, generationStatus,
     topic,
     setTopic,
     difficulty,
@@ -24,7 +29,10 @@ const DashboardPage = () => {
     handleLogout,
     resultsPin,
     setResultsPin,
-    handleViewResults
+    handleViewResults,
+    hostingQuizId,
+    total, hasMoreQuizzes, loadingMore, loadMoreQuizzes,
+    sessions, hasMoreSessions, loadMoreSessions, handleOpenSession,
   } = useDashboard();
 
   const difficultyColor = (d: string) => {
@@ -54,9 +62,9 @@ const DashboardPage = () => {
       <main className="max-w-5xl mx-auto px-6 py-8">
         {/* Error Banner */}
         {error && (
-          <div className="bg-red-50 text-red-600 text-sm rounded-xl p-4 mb-6 border border-red-100 animate-fade-in">
+          <div role="alert" className="bg-red-50 text-red-600 text-sm rounded-xl p-4 mb-6 border border-red-100 animate-fade-in">
             {error}
-            <button onClick={() => setError('')} className="ml-2 text-red-400 hover:text-red-600 cursor-pointer">✕</button>
+            <button onClick={() => setError('')} aria-label="Dismiss error" className="ml-2 text-red-400 hover:text-red-600 cursor-pointer">✕</button>
           </div>
         )}
 
@@ -64,14 +72,18 @@ const DashboardPage = () => {
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-8 gap-4">
           <div>
             <h2 className="text-2xl font-bold text-slate-800 font-[Outfit]">My Quizzes</h2>
-            <p className="text-sm text-slate-400 mt-1">{quizzes.length} quiz{quizzes.length !== 1 ? 'zes' : ''} created</p>
+            <p className="text-sm text-slate-400 mt-1">{total} quiz{total !== 1 ? 'zes' : ''} created</p>
           </div>
 
           <div className="flex flex-col md:flex-row gap-9 w-full md:w-auto">
             {/* View Past Results Form */}
             <form onSubmit={handleViewResults} className="flex items-center">
+              <label htmlFor="results-pin" className="sr-only">Game PIN of a past game</label>
               <input
+                id="results-pin"
                 type="text"
+                inputMode="numeric"
+                maxLength={6}
                 placeholder="Game PIN..."
                 value={resultsPin}
                 onChange={(e) => setResultsPin(e.target.value)}
@@ -102,8 +114,9 @@ const DashboardPage = () => {
             {draft ? <DraftReview draft={draft} saving={generating} onSave={handleSave} /> : <>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm font-medium text-slate-600 mb-1">Topic</label>
+                <label htmlFor="gen-topic" className="block text-sm font-medium text-slate-600 mb-1">Topic</label>
                 <input
+                  id="gen-topic"
                   type="text"
                   disabled={generating} maxLength={255}
                   value={topic}
@@ -113,8 +126,9 @@ const DashboardPage = () => {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-600 mb-1">Difficulty</label>
+                <label htmlFor="gen-difficulty" className="block text-sm font-medium text-slate-600 mb-1">Difficulty</label>
                 <select
+                  id="gen-difficulty"
                   value={difficulty}
                   onChange={(e) => setDifficulty(e.target.value as 'easy' | 'medium' | 'hard')}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:ring-2 focus:ring-brand-400 transition"
@@ -125,8 +139,9 @@ const DashboardPage = () => {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-600 mb-1">Questions</label>
+                <label htmlFor="gen-count" className="block text-sm font-medium text-slate-600 mb-1">Questions</label>
                 <select
+                  id="gen-count"
                   value={numQuestions}
                   onChange={(e) => setNumQuestions(Number(e.target.value))}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:ring-2 focus:ring-brand-400 transition"
@@ -142,14 +157,18 @@ const DashboardPage = () => {
               disabled={generating || !topic.trim()}
               className="mt-4 px-6 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl transition-all shadow-lg shadow-emerald-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
-              {generating ? '🔄 Generating…' : 'Generate draft'}
-            </button></>}
+              {generationStatus === 'queued' ? '⏳ Queued…' : generating ? '🔄 Generating…' : generationStatus === 'failed' ? 'Try again' : 'Generate draft'}
+            </button>
+            <p role="status" aria-live="polite" className="mt-2 text-sm text-slate-500 min-h-5">
+              {generationStatus === 'queued' && 'Waiting for a free generator…'}
+              {generationStatus === 'running' && 'The AI is writing your questions…'}
+            </p></>}
           </div>
         )}
 
         {/* Quiz List */}
         {loading ? (
-          <div className="text-center py-16 text-slate-400 animate-pulse-slow">Loading your quizzes…</div>
+          <div role="status" className="text-center py-16 text-slate-400 animate-pulse-slow">Loading your quizzes…</div>
         ) : quizzes.length === 0 ? (
           <div className="text-center py-16">
             <p className="text-5xl mb-4">📝</p>
@@ -178,27 +197,78 @@ const DashboardPage = () => {
                 <div className="flex gap-2">
                   <button
                     onClick={() => handleHost(quiz.id)}
-                    className="flex-1 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold rounded-xl transition cursor-pointer"
+                    disabled={hostingQuizId !== null}
+                    aria-label={`Host a game of ${quiz.title}`}
+                    className="flex-1 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold rounded-xl transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    🎮 Host Game
+                    {hostingQuizId === quiz.id ? 'Creating…' : '🎮 Host Game'}
                   </button>
                   <button
                     onClick={() => handleViewQuiz(quiz.id)}
                     className="px-3 py-2 bg-slate-100 hover:bg-blue-50 text-slate-400 hover:text-blue-500 text-sm rounded-xl transition cursor-pointer"
                     title="View questions"
+                    aria-label={`View questions of ${quiz.title}`}
                   >
-                    👁
+                    <span aria-hidden="true">👁</span>
                   </button>
                   <button
                     onClick={() => handleDelete(quiz.id)}
+                    aria-label={`Archive ${quiz.title}`}
                     className="px-3 py-2 bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-500 text-sm rounded-xl transition cursor-pointer"
                   >
                     Archive
                   </button>
                 </div>
+                <AssignHomework quiz={quiz} onCreated={() => setHomeworkVersion(v => v + 1)} />
               </div>
             ))}
           </div>
+        )}
+
+        {hasMoreQuizzes && (
+          <div className="text-center mt-6">
+            <button
+              onClick={loadMoreQuizzes}
+              disabled={loadingMore}
+              className="px-6 py-2.5 bg-white border border-slate-200 text-slate-600 font-semibold rounded-xl hover:bg-slate-50 transition disabled:opacity-60 cursor-pointer"
+            >
+              {loadingMore ? 'Loading…' : `Load more (${total - quizzes.length} remaining)`}
+            </button>
+          </div>
+        )}
+
+        <HomeworkSection refreshKey={homeworkVersion} />
+
+        {/* Recent games: reopen results without remembering a PIN */}
+        {sessions.length > 0 && (
+          <section className="mt-12" aria-labelledby="recent-games">
+            <h2 id="recent-games" className="text-xl font-bold text-slate-800 font-[Outfit] mb-3">Recent games</h2>
+            <ul className="divide-y divide-slate-100 rounded-2xl border border-slate-100 bg-white shadow-sm">
+              {sessions.map((session) => (
+                <li key={session.id} className="flex items-center gap-4 px-5 py-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-slate-800 truncate">{session.quiz_title}</p>
+                    <p className="text-xs text-slate-400">
+                      {new Date(session.created_at).toLocaleString()} · {session.player_count} player{session.player_count !== 1 ? 's' : ''}
+                      {session.status === 'in_progress' ? ' · in progress' : ''}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => handleOpenSession(session)}
+                    aria-label={`${session.status === 'game_finished' ? 'View results of' : 'Reopen'} ${session.quiz_title} played ${new Date(session.created_at).toLocaleDateString()}`}
+                    className="px-4 py-2 bg-brand-50 hover:bg-brand-100 text-brand-600 text-sm font-semibold rounded-xl transition cursor-pointer"
+                  >
+                    {session.status === 'game_finished' ? 'Results' : 'Reopen'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {hasMoreSessions && (
+              <button onClick={loadMoreSessions} className="mt-3 text-sm text-slate-500 hover:text-slate-800 underline cursor-pointer">
+                Show older games
+              </button>
+            )}
+          </section>
         )}
       </main>
     </div>

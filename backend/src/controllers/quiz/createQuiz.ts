@@ -1,3 +1,4 @@
+import { logger } from '../../services/logger';
 import { Request, Response } from "express";
 import pool from "../../db/pool";
 import { validText, validQuestion, validCount, validDifficulty } from "../../schemas/quizValidation";
@@ -52,7 +53,7 @@ export const createQuiz = async (req: Request, res: Response): Promise<void> => 
 
   catch (error) {
     await client.query("ROLLBACK"); // rollback  to undo the changes made in the transaction
-    console.error("[Quiz] Create error, transaction rolled back:", error);
+    logger.error('quiz_create_failed', { err: error });
     res.status(500).json({ error: "Failed to create quiz. All changes have been rolled back.", });
   }
 

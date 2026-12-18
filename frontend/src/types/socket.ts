@@ -1,0 +1,38 @@
+// Client view of the /game namespace contract. Keep in step with
+// backend/src/types/socket.types.ts: the Socket.IO client is typed with these maps,
+// so a handler or emit that disagrees with an event's payload fails to compile.
+import type {
+  AnswerReceipt, GameOverPayload, PlayerJoinedPayload, PlayerLeftPayload, QuestionEndPayload,
+  QuestionStartPayload, ReconciliationPayload, SyncTimeResponsePayload, TeamAssignment,
+} from './index';
+
+export interface ServerToClientEvents {
+  player_registered: (data: { playerId: number; nickname: string; pin: string; resumeToken: string }) => void;
+  player_joined: (data: PlayerJoinedPayload) => void;
+  player_left: (data: PlayerLeftPayload) => void;
+  reconciled: (data: ReconciliationPayload) => void;
+  error: (message: string) => void;
+  show_countdown: (data: { tDeadline: number }) => void;
+  sync_time_response: (data: SyncTimeResponsePayload) => void;
+  answer_count_updated: (data: { answerCount: number; questionIndex: number }) => void;
+  question_start: (data: QuestionStartPayload) => void;
+  question_end: (data: QuestionEndPayload) => void;
+  game_over: (data: GameOverPayload) => void;
+  teams_updated: (data: { teamCount: number; assignments: TeamAssignment[] }) => void;
+  reaction: (data: { emoji: string; nickname: string }) => void; // host screens only
+}
+
+export interface ClientToServerEvents {
+  join_room: (payload: { pin: string; nickname: string; resumeToken?: string }) => void;
+  rejoin_room: (payload: { playerId: number; pin: string; resumeToken: string }) => void;
+  join_as_host: (payload: { pin: string; token: string }) => void;
+  sync_time: (payload: { t0: number }) => void;
+  start_game: (payload: { pin: string }) => void;
+  set_teams: (payload: { pin: string; teamCount: number }) => void;                    // host, lobby only
+  move_player: (payload: { pin: string; playerId: number; teamIndex: number }) => void;  // host, lobby only
+  send_reaction: (payload: { pin: string; emoji: string }) => void;                      // player
+  submit_answer: (
+    payload: { pin: string; questionIndex: number; selectedOptionIndex: number },
+    acknowledge: (receipt: AnswerReceipt) => void,
+  ) => void;
+}

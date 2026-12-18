@@ -1,10 +1,10 @@
 # ⚡ QuizArena — Real-Time AI-Powered Quiz Platform
 
-> A production-grade, full-stack multiplayer quiz application. Hosts generate complete quiz decks from any topic using AI in under 3 seconds, then run live game sessions where players compete in real-time from their own devices.
+> A full-stack multiplayer quiz application. Hosts generate a quiz draft from any topic with AI, review and correct it, then run live game sessions where players compete in real time from their own devices.
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![Node.js](https://img.shields.io/badge/Node.js-20-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![Node.js](https://img.shields.io/badge/Node.js-22.13%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Socket.IO](https://img.shields.io/badge/Socket.IO-4.x-010101?logo=socket.io)](https://socket.io/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
@@ -28,16 +28,24 @@ QuizArena is a **Kahoot-style real-time multiplayer quiz platform** with an AI-f
 
 ## ✨ Key Features
 
-- 🤖 **AI Quiz Generation** — Generate a draft with Groq, then edit the questions, options and answer key before saving. The server validates the draft and supports 1–20 questions.
+- 🤖 **AI Quiz Generation with Review** — Generation runs as a background job (BullMQ on Redis): three attempts with exponential backoff, a time limit per attempt, one running job per host, and the page shows Queued → Generating → Draft ready or a Try again button. The worker runs inside the API by default or on its own with `npm run worker`. A draft comes from Groq, then correct the questions, options and answer key before saving. The server checks the draft's shape (1–20 questions, four non-empty options, valid answer index and settings) but cannot judge factual accuracy, so the review step is the safeguard. A failed save keeps the draft on screen.
+- ✏️ **Quiz Editing** — Correct a saved quiz's title, wording and answer key from its detail page. Questions keep their IDs, so games already played stay attached. Editing is blocked while a game of that quiz is running, and past scores are not recalculated.
 - ⚡ **Real-Time Multiplayer** — Full bidirectional WebSocket game loop via Socket.IO. All connected clients transition between game phases (lobby → countdown → question → results → leaderboard) simultaneously.
-- ⏱️ **NTP-Style Clock Synchronization** — Server performs a 3-way NTP handshake with each client on join to calculate network latency and clock offset. The server sends an absolute UTC deadline (`tDeadline`) so every player's visible timer is perfectly synchronized, regardless of their network conditions.
+- ⏱️ **NTP-Style Clock Synchronization** — Each client sends a timestamp, the server replies with its receive and send times, and the client derives its round-trip latency and clock offset. The server sends an absolute UTC deadline (`tDeadline`) and every screen counts down to it with its own offset applied, so timers agree to within network jitter even when device clocks differ. The client timer is display only.
 - 🏆 **Score Decay Algorithm** — Points awarded use the formula `Score = ⌊(1 − R_time / (2 × Q_timer)) × P_max⌋`, rewarding faster correct answers with more points (max score → half score over the question window). All scoring is calculated server-side — the client's timer is purely visual.
-- 🛡️ **Server-Side Anti-Cheat** — Answer submissions are validated against a server-managed UTC deadline stored in PostgreSQL. Any answer arriving after `tDeadline` is silently rejected, making client-side timer manipulation impossible.
+- 🛡️ **Server-Side Anti-Cheat** — Answer submissions are validated against a server-managed UTC deadline stored in PostgreSQL. Any answer arriving after the deadline is rejected and the player receives a `closed` receipt, so a manipulated client clock gains nothing.
 - 🔄 **Graceful Reconnection** — A credentialed `rejoin_room` socket event allows a player who dropped their connection mid-game to rejoin the active room and have their score and position restored from PostgreSQL.
 - 📊 **Live Answer Counter** — The host sees a real-time `[X / Y answered]` badge during every question, derived from accepted database responses broadcast over WebSockets.
 - 🏁 **Early Question Termination** — The question ends immediately the moment the last registered player submits, without waiting for the countdown to expire.
-- 📜 **Historical Results** — A dedicated REST endpoint (`GET /api/game/:pin/results`) lets hosts look up the final leaderboard of any past game long after the WebSocket session has ended.
-- 🔒 **JWT Authentication** — Stateless token-based auth for all host actions (create quiz, host game, view results).
+- 📜 **Historical Results** — The dashboard lists a host's recent games with one-click results, and `GET /api/game/:pin/results` returns the stored final standings (owner only) long after the session has ended. Players who joined but never played appear as explicitly unranked.
+- 👥 **Team Mode** — In the lobby the host turns on 2–4 teams. Players are dealt out evenly (a player who joins later takes the smallest team, and joins are serialised with a database lock so teams stay balanced), and the host can move anyone. A team's score is the **average** of its members' scores, so a bigger team gets no advantage; empty teams are left out. Team standings appear beside the individual ones on the leaderboard, game-over screen, results page and in `GET /api/game/:pin/results`. Teams cannot be changed once the game starts.
+- 🔥 **Streak Bonus** — From the second correct answer in a row a player earns +50, then +100, then +150 (capped), shown on their result screen after the round closes (never at answer time, which would leak correctness). The bonus is stored in the response row (`streak`, `streak_bonus`) and included in `points_awarded`, so stored results stay reproducible.
+- 🎉 **Reactions and Projector View** — Players send one of five emoji (one per second per player, limited in Redis so it holds across instances); they float up the host screen and are never stored. `/host/:pin/screen` is a read-only, large-text view of the game for a classroom screen.
+- 📚 **Homework Mode** — A host assigns a quiz with a deadline (up to 90 days ahead) and shares the link `/a/<code>`. Students need no account: they enter a name and play alone, one question at a time, each timed by the **server** (a refresh keeps the place and never extends the timer; an answer after the limit scores nothing and the attempt moves on). Scoring matches live games, names are unique per assignment ignoring case (a second "Rahul" is asked to pick another name), and new attempts are refused after the deadline. The host sees a leaderboard of submissions and the same plain-count report with CSV export. A quiz cannot be edited while one of its assignments is open. The attempt token is stored hashed, and students have their own rate limits so a whole class on one school address is not blocked.
+- 📊 **Post-game Report** — The results page has a **Questions** tab built from plain counts, with no statistics: per question how many answered, the percent correct, the average answer time, how often each option was chosen (as bars) and the most chosen wrong answer; per player the correct answers. `GET /api/game/:pin/report` returns the same numbers, and two buttons download the standings and the question table as CSV (nicknames that start with `=`, `+`, `-` or `@` are neutralised so a spreadsheet cannot run them as formulas).
+- 🔒 **JWT Authentication** — Token-based auth for all host actions (create and edit quizzes, host games, view results). The same token is verified server-side before a socket receives host controls.
+- ♿ **Accessible Game Flow** — Labelled form controls, announced phase changes, named actions and reduced-motion support. A manual keyboard and screen-reader walkthrough is still on the to-do list.
+- 🔭 **Operability** — Structured JSON logs that omit nicknames, PINs and answers; liveness (`/health`) and readiness (`/ready`) endpoints; optional token-protected `/metrics` with scheduler lateness, retry and stalled-session counters.
 
 ---
 
@@ -60,15 +68,18 @@ Each session stores its phase and next deadline. The scheduler checks due sessio
 HOST                    SERVER                    PLAYERS
   |                       |                          |
   |-- join_as_host ------->|                          |
-  |<- reconciled ------|                          |
+  |<- reconciled ----------|                          |
   |                       |<-------- join_room -------|
+  |                       |-- player_registered ----->|  (private receipt + resume token)
   |<- player_joined (broadcast)                       |
   |                       |                          |
-  |-- start_game --------->|-- show_countdown ------->|
+  |-- start_game --------->|-- show_countdown ------->|   (sync_time / sync_time_response run alongside)
   |                       |-- question_start -------->|
   |<- question_start ------|                          |
   |                       |<-------- submit_answer ---|
-  |<- answer_count_updated (broadcast)                |
+  |<- answer_count_updated (host only)                |
+  |<- reaction (host only, not stored) <-- send_reaction (rate limited)
+  |-- set_teams / move_player (lobby only) --> teams_updated (broadcast)
   |                       |                          |
   |     [scheduler fires on tDeadline]               |
   |<- question_end (broadcast) --------------------->|
@@ -81,17 +92,17 @@ HOST                    SERVER                    PLAYERS
 
 | Layer | Technology | Reason |
 |-------|------------|--------|
-| **Frontend** | React 18 + TypeScript + Vite | Component-based UI for complex phase-driven game states |
+| **Frontend** | React 19 + TypeScript + Vite | Component-based UI for complex phase-driven game states |
 | **State Management** | Zustand | Lightweight global store for real-time game state without Redux boilerplate |
 | **Styling** | Tailwind CSS | Utility-first rapid prototyping with a consistent design system |
 | **Real-Time** | Socket.IO (client) | Stable WebSocket connection with automatic reconnection and fallbacks |
 | **Backend** | Node.js + Express + TypeScript | Non-blocking I/O, ideal for high-concurrency socket handling |
-| **WebSockets** | Socket.IO (server) | Manages rooms, namespaces, and broadcasting with Redis adapter support |
+| **WebSockets** | Socket.IO (server) | Rooms, namespaces and broadcasting. The Redis Streams adapter carries broadcasts and connection-recovery state between backend instances (see Scaling) |
 | **Primary DB** | PostgreSQL + `node-postgres` | Relational storage for users, quizzes, sessions, and response analytics |
 | **Cache / Game State** | Redis + `ioredis` | Online presence and socket membership |
-| **AI** | Groq SDK (`openai/gpt-oss-120b`) | Hardware-accelerated LPU inference for near-instant structured JSON output |
-| **Auth** | JWT + `bcrypt` | Stateless authentication with hashed passwords |
-| **Rate Limiting** | `express-rate-limit` | 5 AI generation requests per IP per 5-minute window |
+| **AI** | Groq SDK (`openai/gpt-oss-120b`) | Fast hosted inference returning JSON that the server validates before it reaches the host |
+| **Auth** | JWT + `bcryptjs` | Token authentication with hashed passwords |
+| **Rate Limiting** | `express-rate-limit` | 5 AI generation requests per IP per 5 minutes; failed sign-ins limited per account and per network |
 
 ---
 
@@ -103,8 +114,8 @@ Real-Time_AI-Quiz_Builder/
 │   └── src/
 │       ├── controllers/
 │       │   ├── auth/         # register, login, /me
-│       │   ├── quiz/         # generate (Groq AI), save, list, delete
-│       │   └── game/         # host session, historical results
+│       │   ├── quiz/         # generate (Groq AI), save, edit, list (paginated), archive
+│       │   └── game/         # host session, session history, historical results
 │       ├── socket/
 │       │   └── handlers/
 │       │       ├── connection.handler.ts    # join_room, join_as_host
@@ -116,7 +127,10 @@ Real-Time_AI-Quiz_Builder/
 │       │       ├── sync.handler.ts          # NTP clock sync handshake
 │       │       └── disconnect.handler.ts    # presence cleanup
 │       ├── services/
-│       │   ├── scheduler.ts        # 100ms background game loop
+│       │   ├── scheduler.service.ts # 100ms background game loop with backoff and stall tracking
+│       │   ├── lobbyReaper.ts      # removes lobbies that were never started
+│       │   ├── logger.ts           # structured, privacy-conscious JSON logging
+│       │   ├── metrics.ts          # in-process counters and timings
 │       │   └── cleanup.service.ts  # Redis key purge on game over
 │       ├── middleware/
 │       │   ├── authMiddleware.ts   # JWT verification
@@ -125,22 +139,23 @@ Real-Time_AI-Quiz_Builder/
 │
 ├── frontend/
 │   └── src/
-│       ├── pages/              # HostGamePage, PlayerGamePage, DashboardPage, PastResultsPage
+│       ├── pages/              # Host/Player game pages, Dashboard, QuizDetail (view + edit), PastResults
 │       ├── components/
 │       │   ├── host/           # LobbyView, QuestionView, ResultsView, LeaderboardView, GameOverView
 │       │   ├── player/         # WaitingView, BuzzerView, ResultView
-│       │   └── shared/         # TimerBar, LeaderboardRow
+│       │   └── shared/         # TimerBar, LeaderboardRow, Podium, Confetti, PhaseAnnouncer
 │       ├── hooks/
 │       │   ├── useGameSocket.ts  # All socket event listeners & state updates
-│       │   └── useSyncTimer.ts   # NTP-corrected countdown timer
+│       │   ├── useSyncTimer.ts   # NTP-corrected question timer
+│       │   └── useCountdown.ts   # shared pre-game countdown
 │       ├── store/
 │       │   └── useGameStore.ts   # Zustand global game state
 │       └── services/
 │           └── api.ts            # Typed REST API helpers
 │
 └── load-tests/
-    ├── load-test.js   # Custom Node.js WebSocket load test harness
-    └── results.json   # Verified test results (500 users, 100% success, 36ms p50)
+    ├── load-test.js                  # lobby and full-game scenarios with pass/fail thresholds
+    └── results.lobby-baseline.json   # historical lobby measurement from the previous harness
 ```
 
 ---
@@ -154,7 +169,7 @@ cd backend
 cp .env.example .env
 ```
 
-Set a random `JWT_SECRET` (generate one with `openssl rand -hex 32`), a local database password, and your Groq API key for AI generation. Compose publishes PostgreSQL on port 5433 and Redis on 6379. For a hosted frontend set `FRONTEND_ORIGIN` to its exact origin; multiple origins can be comma-separated.
+Set a random `JWT_SECRET` (generate one with `openssl rand -hex 32`), a local database password, and your Groq API key for AI generation. Set `REDIS_PASSWORD` too; Compose refuses to start Redis without it. Compose publishes PostgreSQL on port 5433 and Redis on 6379, both bound to `127.0.0.1` only. For a hosted frontend set `FRONTEND_ORIGIN` to its exact origin; multiple origins can be comma-separated.
 
 ```bash
 docker compose up -d --wait
@@ -176,6 +191,19 @@ npm run dev
 
 Open `http://localhost:5173`, register a host, generate a draft, review the questions, then save and host the quiz. Players join at `/play`.
 
+### Everything in Docker
+
+`cp .env.example .env`, set the values, then `docker compose up -d --build --wait` and open `http://localhost:8080`: PostgreSQL, Redis, a migration job, the backend and an nginx serving the frontend start together. See [DEPLOY.md](./DEPLOY.md) for every environment variable, health and readiness probes, metrics scraping and scaling notes.
+
+### Operating notes
+
+- **Health endpoints.** `GET /health` is liveness (the process is serving HTTP). `GET /ready` is readiness: it returns `503` unless both PostgreSQL and Redis answer within two seconds. Route traffic on `/ready` and restart on `/health`. The server refuses to boot without a reachable database and Redis, and with a missing `JWT_SECRET` (at least 32 characters when `NODE_ENV=production`).
+- **Several instances are supported.** Set a distinct `INSTANCE_ID` per process (shown in logs and in `GET /health`); everything else is shared through PostgreSQL and Redis. See **Scaling** below. Redis must be reachable by every instance, since broadcasts, connection recovery and rate-limit counters all use it. Set `RATE_LIMIT_STORE=memory` only for a single process in development.
+- **Shutdown.** `SIGTERM` and `SIGINT` stop the scheduler after its current transition, close sockets, then release PostgreSQL and Redis connections. A forced exit follows after ten seconds.
+- **Logs and metrics.** Logs are one JSON object per line with numeric correlation IDs (`sessionId`, `questionIndex`) and never nicknames, PINs, resume tokens or answers; set `LOG_LEVEL` to `debug`, `info` (default), `warn` or `error`. Set `METRICS_TOKEN` to enable `GET /metrics`; watch `scheduler.stalled_sessions`, `scheduler.transition_failures`, `scheduler.transition_retries` and the `scheduler.lateness_ms` timing. A session that keeps failing logs `transition_failed` at doubling attempts and `transition_stalled` after about five seconds.
+- **Housekeeping.** Lobbies that were never started are removed after 12 hours. Redis presence keys expire after 24 hours.
+- **Rate limits.** Only *failed* sign-ins count (10 per account and 100 per network per 15 minutes), so a classroom sharing one address can sign in and refresh freely. Other API routes allow 300 requests per 15 minutes per address.
+
 
 ---
 
@@ -186,12 +214,28 @@ Open `http://localhost:5173`, register a host, generate a draft, review the ques
 | `POST` | `/api/auth/register` | ❌ | Create account |
 | `POST` | `/api/auth/login` | ❌ | Login, returns JWT |
 | `GET` | `/api/auth/me` | ✅ JWT | Get current user |
-| `GET` | `/api/quizzes` | ✅ JWT | List host's quizzes |
-| `POST` | `/api/quizzes/generate` | ✅ JWT | AI-generate a quiz draft |
+| `GET` | `/api/quizzes?limit=&cursor=` | ✅ JWT | List host's quizzes, newest first, paginated |
+| `POST` | `/api/quizzes/generate` | ✅ JWT | Queue an AI quiz draft; returns `202 {jobId}` (`409` with the running job's id if one is already running) |
+| `GET` | `/api/jobs/:id` | ✅ JWT | Job status `queued`, `running`, `done` (with the draft) or `failed`; owner only, kept for one hour |
 | `POST` | `/api/quizzes` | ✅ JWT | Save quiz to database |
-| `DELETE`| `/api/quizzes/:id` | ✅ JWT | Delete a quiz |
+| `GET` | `/api/quizzes/:id` | ✅ JWT | Read a quiz with its questions |
+| `PUT` | `/api/quizzes/:id` | ✅ JWT | Correct title and existing questions (not during a running game) |
+| `DELETE`| `/api/quizzes/:id` | ✅ JWT | Archive a quiz (played games keep their history) |
 | `POST` | `/api/game/host` | ✅ JWT | Create game session, get PIN |
-| `GET` | `/api/game/:pin/results` | ✅ JWT | Fetch historical game results |
+| `GET` | `/api/game/sessions?limit=&cursor=&quizId=` | ✅ JWT | The host's started games, newest first |
+| `GET` | `/api/game/:pin/results` | ✅ JWT | Fetch historical game results (owner only) |
+| `POST` | `/api/assignments` | ✅ JWT | Assign a quiz as homework with a deadline; returns the share code |
+| `GET` | `/api/assignments` | ✅ JWT | The host's assignments |
+| `GET` | `/api/assignments/:id/submissions` | ✅ JWT | Ranked submissions of an assignment (owner only) |
+| `GET` | `/api/assignments/:id/report` | ✅ JWT | Plain-count report of an assignment (owner only) |
+| `GET` | `/api/a/:code` | — | Public: title, deadline and whether it is still open |
+| `POST` | `/api/a/:code/start` | — | Public: start an attempt with a name; returns the attempt token |
+| `GET` | `/api/a/:code/attempt` | attempt token | Current state; how a refresh resumes |
+| `POST` | `/api/a/:code/answer` | attempt token | Answer the current question |
+| `GET` | `/api/game/:pin/report` | ✅ JWT | Plain-count report of a finished game: per question and per player (owner only) |
+| `GET` | `/health`, `/ready` | ❌ | Liveness and dependency readiness |
+| `GET` | `/metrics`, `/metrics/prometheus` | Bearer `METRICS_TOKEN` | Operational counters as JSON or Prometheus text. Disabled unless the token is set |
+| `GET` | `/api/docs` | ❌ | Interactive API documentation (OpenAPI 3, `backend/openapi.yaml`). A test fails if a route and the spec disagree |
 
 ---
 
@@ -208,23 +252,54 @@ The entire question timer and game advancement logic runs server-side in a backg
 
 ---
 
+## 📈 Scaling
+
+More than one backend process can serve the same games at the same time.
+
+- **Broadcasts and reconnects.** Socket.IO uses the Redis Streams adapter, so an event emitted on one instance reaches players connected to another, and a player who drops can resume on a different instance within 30 seconds (the adapter stores recovery state in Redis). If recovery is not possible, the client rejoins with its resume token.
+- **One scheduler decision per due game.** Every instance runs the scheduler. A due game is claimed with a short lease (`claimed_by`, `claim_until`, 5 s, `SCHEDULER_LEASE_MS`) taken with `FOR UPDATE SKIP LOCKED`, so two instances never work on the same game at once. The lease only avoids duplicate work: closing a round and starting a question are conditional updates, so a takeover after a crash or a slow transition cannot apply a step twice. A lease is released as soon as its step finishes, and a crashed instance's lease simply expires.
+- **Shared rate limits.** Login, registration, quiz-generation and global limits count in Redis, so adding instances does not multiply them. If Redis is down they let requests through instead of failing them, and `/ready` reports the outage.
+- **No sticky sessions.** Clients use WebSocket only, so nginx just balances connections (`deploy/scale/nginx.conf`).
+
+Try it locally (needs Docker):
+
+```bash
+cp deploy/scale/.env.example deploy/scale/.env      # then replace every value
+docker compose -f deploy/scale/docker-compose.yml --env-file deploy/scale/.env up -d --build --wait
+eval "$(TARGET_URL=http://localhost:8080 node load-tests/seed.js)"     # throwaway host + quiz
+TARGET_URL=http://localhost:8080 SCENARIO=game MAX_USERS=40 node load-tests/load-test.js
+ENV_FILE=deploy/scale/.env deploy/scale/chaos.sh backend2 40            # kill an instance mid-question
+```
+
+**Measured (2026-12-17, one laptop, 2 backends + nginx + PostgreSQL + Redis in Docker; a smoke test, not a capacity figure):**
+
+| Run | Result |
+|---|---|
+| 40-bot, 3-question game through nginx | 40/40 joined (20 per instance), 120/120 answers accepted, 40/40 saw `game_over`, final standings equal the stored results; join p95 35 ms, answer p95 107 ms |
+| 3 more small games | Scheduler work split across both instances, and the totals were exact: 4 games gave 4 countdown, 11 results and 4 final transitions in total, none repeated |
+| Kill one backend while the first question is open, 6 runs (3 kills of each instance) | In every run the 20 players on the dead instance all resumed on the other one, 120/120 answers were accepted, 40/40 bots saw `game_over`, and standings matched the stored results. In the 4 runs that recorded it, the host was always on backend-1, so the 2 runs that killed backend-1 also had the host reconnect and re-enter its rooms |
+
+Known limits: the host was never on backend-2 in these runs, so that case is covered by the code path (the host re-joins on every connection) but not measured. After a hard kill, the Redis presence list keeps entries for the dead instance's players until they rejoin, so the host's online roster can look stale for a moment (scores and results are not affected). Rate-limit and recovery state live in one Redis, so Redis is still a single point of failure; the next step would be a managed or replicated Redis.
+
+---
+
 ## 🔬 Load Testing
 
-A custom Node.js harness in [`load-tests/`](./load-tests/) stress-tests the WebSocket layer by simulating 500 concurrent players joining a lobby.
+A Node.js harness in [`load-tests/`](./load-tests/) simulates players over the real Socket.IO protocol. It has a **lobby** scenario (many bots join and hold) and a **full-game** scenario (join, start, answer every question, finish). Join receipts are unique per bot, every failure is counted by reason, and the run exits non-zero when a threshold is missed.
 
-**Verified results on a single local Node.js process:**
+Smoke-scale verification on one machine (40-bot lobby, 25-bot three-question game): every join acknowledged, 75/75 answers accepted, every bot saw `game_over`, join p95 under 50 ms and answer p95 under 85 ms. These runs validate the harness, not capacity. The October 2026 "500 concurrent" figure came from the previous harness, which overcounted, so it is kept only as a historical lobby measurement (`load-tests/results.lobby-baseline.json`). Rerun at your target size before quoting a number.
 
-| Metric | Result |
-|--------|--------|
-| Peak concurrent connections | **500** |
-| Successfully joined lobby | **500 / 500** |
-| Errors | **0** |
-| Success rate | **100%** |
-| Latency p50 | **36ms** |
-| Latency p95 | **97ms** |
-| Latency p99 | **118ms** |
+---
 
-See [`load-tests/README.md`](./load-tests/README.md) for setup and usage instructions.
+## ✅ Quality Gates
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request:
+
+- **Backend:** build, then the full test suite against real PostgreSQL 16 and Redis 7 service containers, then the compiled migration twice against an empty database.
+- **Frontend:** ESLint, unit tests (Vitest) and the production build.
+- **End-to-end:** a real browser plays a full game, a host and two players, a homework attempt with a refresh and a duplicate name, and a live game with teams, a streak bonus, a reaction and the projector view, against the real backend, PostgreSQL and Redis, and checks that what players saw equals the stored results and the report counts (`e2e/`, run locally with `bash e2e/run-local.sh`; only the AI endpoints are faked).
+
+Run the same checks locally with `npm test` in each package. Backend integration tests need `QUIZ_TEST_DATABASE_URL` (and `QUIZ_TEST_REDIS_PORT` for the Redis test) pointing at disposable services; without them those tests are skipped and say so.
 
 ---
 
