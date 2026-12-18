@@ -26,6 +26,11 @@ export const usePlayerGame = () => {
   const myPlayerId = useGameStore((s) => s.myPlayerId);
   const leaderboard = useGameStore((s) => s.leaderboard);
   const finalLeaderboard = useGameStore((s) => s.finalLeaderboard);
+  const mode = useGameStore((s) => s.mode);
+  const heist = useGameStore((s) => s.heist);
+  const haul = useGameStore((s) => s.haul);
+  const openChest = useGameStore((s) => s.openChest);
+  const stealFrom = useGameStore((s) => s.stealFrom);
   const submitAnswer = useGameStore((s) => s.submitAnswer);
   const teamCount = useGameStore((s) => s.teamCount);
   const assignments = useGameStore((s) => s.assignments);
@@ -107,6 +112,7 @@ export const usePlayerGame = () => {
     leaderboard,
     finalLeaderboard,
     submitAnswer,
+    mode, heist, haul, openChest, stealFrom,
     timeRemaining,
     wasCorrect,
     correctOptionText,

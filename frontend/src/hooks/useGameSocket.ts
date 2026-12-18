@@ -7,7 +7,12 @@
 import { useEffect } from 'react';
 import { getSocket } from '../services/socket';
 import { useGameStore } from '../store/useGameStore';
+import { haulLines } from '../services/heist';
 import type {
+  GameMode,
+  HeistChest,
+  HeistEndPayload,
+  HeistMovePayload,
   TeamAssignment,
   PlayerJoinedPayload,
   PlayerLeftPayload,
@@ -17,6 +22,8 @@ import type {
   SyncTimeResponsePayload,
   ReconciliationPayload,
 } from '../types';
+
+const CLOSED_CHEST: HeistChest = { picked: null, boxes: null, gained: 0, stolen: 0, victim: null, done: false };
 
 export const useGameSocket = (pin: string | undefined, token?: string | null) => {
   useEffect(() => {
@@ -65,6 +72,8 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
         myAnswer: null,
         isLocked: false,
         answerCount: 0,
+        heist: null,
+        haul: [],
         correctOptionIndex: null,
         correctAnswer: null,
         myCorrect: false,
@@ -89,19 +98,38 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
         correctAnswer: data.correctAnswer,
         myCorrect: (myEntry?.streak ?? 0) > 0,   // a right answer always makes the streak at least 1
         explanation: data.explanation ?? null,
+        heist: data.heist && { chests: data.heist.chests, finished: 0, mine: (myEntry?.streak ?? 0) > 0 ? CLOSED_CHEST : null, targets: [], note: '', feed: [] },
+        tDeadline: data.heist?.tDeadline ?? useGameStore.getState().tDeadline,
         leaderboard: data.leaderboard,
         teams: data.teams,
         myScore: myEntry?.score ?? useGameStore.getState().myScore,
       });
 
-      // Auto-advance to leaderboard view after 3 seconds
+      // After 3 seconds: the chests in a heist, otherwise the leaderboard
       clearTimeout(resultsTimer);
       resultsTimer = setTimeout(() => {
         if (useGameStore.getState().phase === 'results') {
-          useGameStore.setState({ phase: 'leaderboard' });
+          useGameStore.setState({ phase: data.heist ? 'heist' : 'leaderboard' });
         }
       }, 3000);
 
+    });
+
+    //Heist: the host's choice of game, the running commentary, and the end
+    socket.on('mode_updated', (data: { mode: GameMode }) => useGameStore.setState({ mode: data.mode }));
+    socket.on('heist_move', (data: HeistMovePayload) => {
+      useGameStore.setState(({ heist }) => (heist
+        ? { heist: { ...heist, chests: data.chests, finished: Math.max(heist.finished, data.finished), feed: [{ ...data, id: heist.feed.length }, ...heist.feed] } } : {}));
+    });
+    socket.on('heist_end', (data: HeistEndPayload) => {
+      clearTimeout(resultsTimer);
+      const { myPlayerId, myScore } = useGameStore.getState();
+      useGameStore.setState({
+        phase: 'leaderboard', pending: false, error: '', heist: null,
+        haul: haulLines(data.moves, data.leaderboard, myPlayerId),
+        leaderboard: data.leaderboard, teams: data.teams,
+        myScore: data.leaderboard.find(entry => entry.playerId === myPlayerId)?.score ?? myScore,
+      });
     });
 
     //Game over
@@ -130,7 +158,8 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
     socket.on('reconciled', (data: ReconciliationPayload) => {
       useGameStore.setState({
         phase: data.phase, pending: false, error: '', players: data.players, totalPlayers: data.players.length,
-        currentQuestion: data.question, tDeadline: data.question?.tDeadline ?? 0,
+        currentQuestion: data.question, tDeadline: data.heist?.tDeadline ?? data.question?.tDeadline ?? 0,
+        mode: data.mode, haul: [], heist: data.heist && { ...data.heist, note: '', feed: [] },
         myAnswer: data.myAnswer, isLocked: data.myAnswer !== null, myScore: data.myScore,
         answerCount: data.answerCount, correctOptionIndex: data.correctOptionIndex, correctAnswer: data.correctAnswer, myCorrect: data.myCorrect ?? false, explanation: data.explanation ?? null,
         leaderboard: data.leaderboard, finalLeaderboard: data.phase === 'game_over' ? data.leaderboard : [],
@@ -149,6 +178,9 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
       socket.off('question_start');
       socket.off('answer_count_updated');
       socket.off('question_end');
+      socket.off('mode_updated');
+      socket.off('heist_move');
+      socket.off('heist_end');
       socket.off('game_over');
       socket.off('disconnect', offline);
       socket.off('connect_error', offline);

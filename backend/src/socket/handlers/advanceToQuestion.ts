@@ -1,6 +1,7 @@
 import pool from '../../db/pool';
 import { GameNamespace } from '../../types';
 import { logger } from '../../services/logger';
+import { storeFinalRanks } from '../../services/standings';
 
 export async function advanceToQuestion(namespace: GameNamespace, pin: string, sessionId: number, index: number) {
   const result = await pool.query(
@@ -33,13 +34,7 @@ async function finishIfNoQuestion(sessionId: number, index: number) {
          AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.quiz_id = game_sessions.quiz_id AND q.question_order = $2)`,
       [sessionId, index]);
     if (!ended.rowCount) { await client.query('ROLLBACK'); return; }
-    await client.query(
-      `UPDATE participants p SET score = r.score, final_rank = r.position
-       FROM (SELECT x.id, COALESCE(SUM(resp.points_awarded), 0)::int AS score,
-                    ROW_NUMBER() OVER (ORDER BY COALESCE(SUM(resp.points_awarded), 0) DESC, x.id::text COLLATE "C" DESC)::int AS position
-             FROM participants x LEFT JOIN responses resp ON resp.participant_id = x.id AND resp.session_id = x.session_id
-             WHERE x.session_id = $1 GROUP BY x.id) r
-       WHERE p.id = r.id`, [sessionId]);
+    await storeFinalRanks(client, sessionId);
     await client.query('COMMIT');
     logger.warn('stranded_game_finished', { sessionId, questionIndex: index });
   } catch (error) {

@@ -2,7 +2,7 @@
 // backend/src/types/socket.types.ts: the Socket.IO client is typed with these maps,
 // so a handler or emit that disagrees with an event's payload fails to compile.
 import type {
-  AnswerReceipt, GameOverPayload, PlayerJoinedPayload, PlayerLeftPayload, QuestionEndPayload,
+  AnswerReceipt, GameMode, GameOverPayload, HeistEndPayload, HeistMovePayload, HeistReceipt, PlayerJoinedPayload, PlayerLeftPayload, QuestionEndPayload,
   QuestionStartPayload, ReconciliationPayload, SyncTimeResponsePayload, TeamAssignment,
 } from './index';
 
@@ -19,6 +19,9 @@ export interface ServerToClientEvents {
   question_end: (data: QuestionEndPayload) => void;
   game_over: (data: GameOverPayload) => void;
   teams_updated: (data: { teamCount: number; assignments: TeamAssignment[] }) => void;
+  mode_updated: (data: { mode: GameMode }) => void;
+  heist_move: (data: HeistMovePayload) => void; // host screens only
+  heist_end: (data: HeistEndPayload) => void;
   reaction: (data: { emoji: string; nickname: string }) => void; // host screens only
 }
 
@@ -30,6 +33,9 @@ export interface ClientToServerEvents {
   start_game: (payload: { pin: string }) => void;
   set_teams: (payload: { pin: string; teamCount: number }) => void;                    // host, lobby only
   move_player: (payload: { pin: string; playerId: number; teamIndex: number }) => void;  // host, lobby only
+  set_mode: (payload: { pin: string; mode: GameMode }) => void;                        // host, lobby only
+  open_chest: (payload: { pin: string; questionIndex: number; box: number }, acknowledge: (receipt: HeistReceipt) => void) => void;
+  steal_from: (payload: { pin: string; questionIndex: number; playerId: number }, acknowledge: (receipt: HeistReceipt) => void) => void;
   send_reaction: (payload: { pin: string; emoji: string }) => void;                      // player
   submit_answer: (
     payload: { pin: string; questionIndex: number; selectedOptionIndex?: number; answer?: number[] | string },
