@@ -3,6 +3,8 @@ import { Router } from 'express';
 import { authenticateToken } from '../middleware/authMiddleware';
 import { getGameResults } from '../controllers/game/results';
 import { getGameReport } from '../controllers/game/report';
+import { summariseGame } from '../controllers/game/summary';
+import { summaryLimiter } from '../middleware/rateLimiter';
 import { hostGame } from '../controllers/game/hostGame';
 import { listSessions } from '../controllers/game/listSessions';
 
@@ -24,5 +26,9 @@ router.get('/:pin/results', authenticateToken, asyncRoute(getGameResults));
 
 // GET /api/game/:pin/report
 router.get('/:pin/report', authenticateToken, asyncRoute(getGameReport));
+
+// POST /api/game/:pin/summary
+// An AI summary of what the class struggled with, from counts only. Cached per game; { regenerate: true } writes a new one.
+router.post('/:pin/summary', authenticateToken, summaryLimiter, asyncRoute(summariseGame));
 
 export default router;

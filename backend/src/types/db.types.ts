@@ -29,6 +29,7 @@ export interface QuestionRow {
   time_limit_seconds: number;
   points: number;
   question_order: number;
+  explanation: string | null; // shown to players after the round; at most 500 characters
   created_at: Date;
 }
 

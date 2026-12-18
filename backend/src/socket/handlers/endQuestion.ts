@@ -18,8 +18,8 @@ export async function closeRound(sessionId: number, index: number) {
       await client.query('ROLLBACK');
       return;
     }
-    const question = await client.query<{ id: number; correct_option_index: number }>(
-      `SELECT id, correct_option_index FROM questions WHERE quiz_id = $1
+    const question = await client.query<{ id: number; correct_option_index: number; explanation: string | null }>(
+      `SELECT id, correct_option_index, explanation FROM questions WHERE quiz_id = $1
        ORDER BY question_order LIMIT 1 OFFSET $2`, [claimed.rows[0].quiz_id, index]
     );
     const correctOptionIndex = question.rows[0].correct_option_index;
@@ -47,7 +47,7 @@ export async function closeRound(sessionId: number, index: number) {
       );
     }
     await client.query('COMMIT');
-    return { correctOptionIndex, leaderboard: standings.rows, teams: teamsFor(standings.rows, claimed.rows[0].team_count) };
+    return { correctOptionIndex, explanation: question.rows[0].explanation, leaderboard: standings.rows, teams: teamsFor(standings.rows, claimed.rows[0].team_count) };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

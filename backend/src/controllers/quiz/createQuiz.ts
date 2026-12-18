@@ -1,7 +1,7 @@
 import { logger } from '../../services/logger';
 import { Request, Response } from "express";
 import pool from "../../db/pool";
-import { validText, validQuestion, validCount, validDifficulty } from "../../schemas/quizValidation";
+import { validText, validQuestion, validCount, validDifficulty, cleanExplanation } from "../../schemas/quizValidation";
 import { QuizRow, QuestionRow } from "../../types";
 
 export const createQuiz = async (req: Request, res: Response): Promise<void> => {
@@ -33,10 +33,10 @@ export const createQuiz = async (req: Request, res: Response): Promise<void> => 
 
       const questionResult = await client.query<QuestionRow>(
         `INSERT INTO questions
-           (quiz_id, question_text, options, correct_option_index, time_limit_seconds, points, question_order)
-         VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7)
+           (quiz_id, question_text, options, correct_option_index, time_limit_seconds, points, question_order, explanation)
+         VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8)
          RETURNING *`,
-        [newQuiz.id, q.question_text, JSON.stringify(q.options), q.correct_option_index, q.time_limit_seconds ?? 10, q.points ?? 200, i,]
+        [newQuiz.id, q.question_text, JSON.stringify(q.options), q.correct_option_index, q.time_limit_seconds ?? 10, q.points ?? 200, i, cleanExplanation(q.explanation)]
       );
 
       insertedQuestions.push(questionResult.rows[0]);

@@ -7,6 +7,8 @@ import {
   deleteQuiz,
   updateQuiz,
   generateQuizController,
+  generateFromMaterialController,
+  receiveMaterial,
 } from '../controllers/quiz';
 import { authenticateToken } from '../middleware/authMiddleware';
 import { quizGenerationLimiter } from '../middleware/rateLimiter';
@@ -18,6 +20,9 @@ router.use(authenticateToken);
 
 // POST   /api/quizzes/generate — Generate a quiz using Groq AI (rate limited)
 router.post('/generate', quizGenerationLimiter, asyncRoute(generateQuizController));
+
+// POST   /api/quizzes/generate-from-material — Generate a quiz from an uploaded PDF/text file or pasted text (same rate limit)
+router.post('/generate-from-material', quizGenerationLimiter, receiveMaterial, asyncRoute(generateFromMaterialController));
 
 // GET    /api/quizzes          — List the logged-in host's quizzes, newest first (paginated)
 router.get('/', asyncRoute(getMyQuizzes));

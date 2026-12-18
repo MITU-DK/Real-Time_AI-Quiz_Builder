@@ -13,6 +13,16 @@ export const quizGenerationLimiter = rateLimit({
   legacyHeaders: false, // Disable the `X-RateLimit-*` headers
 });
 
+// Writing a weak-spots summary is one small AI call; 10 per 5 minutes per IP leaves room for regenerating a few times.
+export const summaryLimiter = rateLimit({
+  ...sharedLimiterOptions('summary'),
+  windowMs: 5 * 60 * 1000,
+  max: 10,
+  message: { error: 'Too many summaries requested from this IP, please try again in 5 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
 const emailOf = (body: unknown) => {

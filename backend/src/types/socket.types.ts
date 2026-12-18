@@ -69,6 +69,7 @@ export interface ReconciliationPayload {
   myScore: number;
   answerCount: number;
   correctOptionIndex: number | null;
+  explanation: string | null;       // results phase only
   leaderboard: LeaderboardEntry[];
   teamCount: number;
   assignments: { playerId: number; teamIndex: number }[];
@@ -101,6 +102,7 @@ export interface SubmitAnswerPayload {
 export interface QuestionEndPayload {
   questionIndex: number;
   correctOptionIndex: number;
+  explanation: string | null;      // why the answer is right; null when the host wrote none
   leaderboard: LeaderboardEntry[]; // sorted highest score first
   teams: TeamStanding[];           // empty when the game has no teams
 }

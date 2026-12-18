@@ -9,7 +9,9 @@ export const ATTEMPTS = 3;
 const RESULT_KEPT_SECONDS = 60 * 60;
 const ACTIVE_LOCK_SECONDS = 5 * 60; // safety net only: the lock is released as soon as the job ends
 
-export type GenerationJobData = { hostId: number; topic: string; difficulty: string; numQuestions: number };
+// `material` is the teacher's own text for a quiz made from their material. It exists only while the job is queued
+// or running; the worker removes it when the job ends.
+export type GenerationJobData = { hostId: number; topic: string; difficulty: string; numQuestions: number; material?: string };
 export type JobView = { id: string; status: 'queued' | 'running' | 'done' | 'failed'; draft?: unknown; error?: string };
 
 const prefix = () => process.env.GENERATION_QUEUE_PREFIX || 'bull';
