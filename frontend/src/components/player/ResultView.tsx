@@ -6,9 +6,10 @@ interface ResultViewProps {
   wasCorrect: boolean;
   correctOptionText: string | null;
   myScore: number;
+  streakText: string | null;
 }
 
-const ResultView = ({ wasCorrect, correctOptionText, myScore }: ResultViewProps) => (
+const ResultView = ({ wasCorrect, correctOptionText, myScore, streakText }: ResultViewProps) => (
   <div
     className={`min-h-screen flex flex-col items-center justify-center p-6 ${wasCorrect
         ? 'bg-gradient-to-br from-green-50 to-emerald-50'
@@ -33,6 +34,8 @@ const ResultView = ({ wasCorrect, correctOptionText, myScore }: ResultViewProps)
           <span className="font-bold text-slate-800">{correctOptionText}</span>
         </p>
       )}
+
+      {streakText && <p role="status" className="mt-4 text-lg font-bold text-orange-600">{streakText}</p>}
 
       <div className="mt-6 bg-white/80 rounded-xl p-4 border border-slate-100">
         <p className="text-sm text-slate-400">Total score</p>

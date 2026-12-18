@@ -4,14 +4,17 @@
   "description": "Real-Time AI Quiz Builder - Backend API Server",
   "main": "dist/server.js",
   "scripts": {
-    "test": "node --require ts-node/register --test tests/*.test.cjs",
+    "test": "node --require ts-node/register --require ./tests/setup.cjs --test --test-concurrency=1 tests/*.test.cjs",
     "dev": "nodemon --exec ts-node src/server.ts",
     "build": "tsc && node -e \"require('node:fs').cpSync('src/db/migrations','dist/db/migrations',{recursive:true})\"",
     "start": "npm run db:migrate && node dist/server.js",
-    "db:migrate": "node dist/db/migrate.js"
+    "db:migrate": "node dist/db/migrate.js",
+    "worker": "node dist/worker.js"
   },
   "dependencies": {
+    "@socket.io/redis-streams-adapter": "0.3.1",
     "bcryptjs": "^2.4.3",
+    "bullmq": "6.7.15",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
@@ -21,7 +24,10 @@
     "ioredis": "^5.11.1",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.12.0",
-    "socket.io": "^4.8.3"
+    "rate-limit-redis": "4.3.1",
+    "socket.io": "^4.8.3",
+    "swagger-ui-dist": "5.36.0",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -33,6 +39,7 @@
     "artillery": "^2.0.21",
     "artillery-engine-socketio-v3": "^1.2.0",
     "nodemon": "^3.1.4",
+    "socket.io-client": "4.8.4",
     "ts-node": "^10.9.2",
     "typescript": "^5.5.3"
   }

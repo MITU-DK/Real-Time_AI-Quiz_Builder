@@ -1,7 +1,10 @@
+import { logger } from '../services/logger';
 import { allowedOrigin } from '../config/origins';
 import { validateEvents } from './validateEvent';
 import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer } from 'socket.io';
+import { createAdapter } from '@socket.io/redis-streams-adapter';
+import { redis } from '../config/redis';
 import { ServerToClientEvents, ClientToServerEvents, SocketData, } from '../types';
 import { handleConnection } from './handlers/connection.handler';
 import { handleDisconnect } from './handlers/disconnect.handler';
@@ -24,6 +27,10 @@ export const initSocket = (httpServer: HttpServer): SocketIOServer => {
     allowRequest: (req, callback) => callback(null, allowedOrigin(req.headers.origin)),
     maxHttpBufferSize: 8192,
     perMessageDeflate: false,
+    // Redis Streams adapter: a broadcast from any backend instance reaches every connected client, and the
+    // sessions needed for connection state recovery live in Redis, so a client that drops from one instance
+    // can resume on another. The adapter duplicates this client for its own blocking reads.
+    adapter: createAdapter(redis, { streamName: 'quizarena:sio', sessionKeyPrefix: 'quizarena:sio:session:' }),
     // Connection state recovery: if connection drops briefly, Socket.IO can
     // restore event history and room memberships automatically.
     connectionStateRecovery: {
@@ -36,7 +43,7 @@ export const initSocket = (httpServer: HttpServer): SocketIOServer => {
 
   gameNamespace.on('connection', (socket) => {
 
-    console.log(`[Socket] New connection: ${socket.id}`);
+    logger.debug('socket_connected', { socketId: socket.id });
 
     // Phase 3 handlers
     validateEvents(socket);
@@ -50,7 +57,7 @@ export const initSocket = (httpServer: HttpServer): SocketIOServer => {
 
   });
 
-  console.log('✅ [Socket.IO] Gateway initialized on /game namespace.');
+  logger.info('socket_gateway_ready', { namespace: '/game' });
 
   return io;
 };

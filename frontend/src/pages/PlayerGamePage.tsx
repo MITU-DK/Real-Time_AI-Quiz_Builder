@@ -12,6 +12,7 @@ import LockedView      from '../components/player/LockedView';
 import ResultView      from '../components/player/ResultView';
 import LeaderboardView from '../components/player/LeaderboardView';
 import GameOverView    from '../components/player/GameOverView';
+import ReactionBar     from '../components/player/ReactionBar';
 
 const PlayerGamePage = () => {
   const {
@@ -28,7 +29,10 @@ const PlayerGamePage = () => {
     timeRemaining,
     wasCorrect,
     correctOptionText,
-    countdown
+    countdown,
+    teams,
+    myTeamIndex,
+    streakText
   } = usePlayerGame();
 
   if (countdown !== null) {
@@ -42,50 +46,52 @@ const PlayerGamePage = () => {
     );
   }
 
-  // Phase-based rendering
+  // Phase-based rendering. Reactions are offered everywhere except while the player is choosing an answer.
+  let screen;
+  let reactions = true;
 
   if (phase === 'idle' || phase === 'lobby') {
-    return <WaitingView nickname={myNickname} />;
-  }
-
-  if (phase === 'question' && currentQuestion) {
+    screen = <WaitingView nickname={myNickname} teamIndex={myTeamIndex} />;
+  } else if (phase === 'question' && currentQuestion) {
     if (isLocked) {
-      return <LockedView myAnswer={myAnswer!} question={currentQuestion} />;
+      screen = <LockedView myAnswer={myAnswer!} question={currentQuestion} />;
+    } else {
+      screen = <BuzzerView pending={pending} question={currentQuestion} timeRemaining={timeRemaining} onAnswer={submitAnswer} />;
+      reactions = false;
     }
-    return <BuzzerView pending={pending} question={currentQuestion} timeRemaining={timeRemaining} onAnswer={submitAnswer} />;
-  }
-
-  if (phase === 'results') {
-    return (
+  } else if (phase === 'results') {
+    screen = (
       <ResultView
         wasCorrect={wasCorrect}
         correctOptionText={correctOptionText}
         myScore={myScore}
+        streakText={streakText}
       />
     );
-  }
-
-  if (phase === 'leaderboard') {
-    return <LeaderboardView leaderboard={leaderboard} myPlayerId={myPlayerId} />;
-  }
-
-  if (phase === 'game_over') {
-    return (
+  } else if (phase === 'leaderboard') {
+    screen = <LeaderboardView leaderboard={leaderboard} myPlayerId={myPlayerId} teams={teams} myTeamIndex={myTeamIndex} />;
+  } else if (phase === 'game_over') {
+    screen = (
       <GameOverView
         finalLeaderboard={finalLeaderboard}
         myPlayerId={myPlayerId}
         myNickname={myNickname}
         myScore={myScore}
+        teams={teams}
+        myTeamIndex={myTeamIndex}
       />
     );
+  } else {
+    // Connecting fallback
+    screen = (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <p className="text-slate-400 animate-pulse-slow">Connecting…</p>
+      </div>
+    );
+    reactions = false;
   }
 
-  // Connecting fallback
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50">
-      <p className="text-slate-400 animate-pulse-slow">Connecting…</p>
-    </div>
-  );
+  return <>{screen}{reactions && <ReactionBar />}</>;
 };
 
 export default PlayerGamePage;

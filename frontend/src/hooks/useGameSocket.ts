@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 import { getSocket } from '../services/socket';
 import { useGameStore } from '../store/useGameStore';
 import type {
+  TeamAssignment,
   PlayerJoinedPayload,
   PlayerLeftPayload,
   QuestionStartPayload,
@@ -38,6 +39,14 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
         players: state.players.filter((p) => p.playerId !== data.playerId),
         totalPlayers: data.totalPlayers,
       }));
+    });
+
+    //Teams: the lobby split changed
+    socket.on('teams_updated', (data: { teamCount: number; assignments: TeamAssignment[] }) => {
+      useGameStore.setState({
+        teamCount: data.teamCount,
+        assignments: Object.fromEntries(data.assignments.map(a => [a.playerId, a.teamIndex])),
+      });
     });
 
     //NTP clock sync
@@ -75,6 +84,7 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
         phase: 'results', pending: false, error: '',
         correctOptionIndex: data.correctOptionIndex,
         leaderboard: data.leaderboard,
+        teams: data.teams,
         myScore: myEntry?.score ?? useGameStore.getState().myScore,
       });
 
@@ -93,6 +103,7 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
       useGameStore.setState({
         phase: 'game_over',
         finalLeaderboard: data.finalLeaderboard,
+        teams: data.teams,
         myScore: data.finalLeaderboard.find(entry => entry.playerId === useGameStore.getState().myPlayerId)?.score ?? 0,
       });
     });
@@ -117,6 +128,8 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
         myAnswer: data.myAnswer, isLocked: data.myAnswer !== null, myScore: data.myScore,
         answerCount: data.answerCount, correctOptionIndex: data.correctOptionIndex,
         leaderboard: data.leaderboard, finalLeaderboard: data.phase === 'game_over' ? data.leaderboard : [],
+        teamCount: data.teamCount, teams: data.teams,
+        assignments: Object.fromEntries(data.assignments.map(a => [a.playerId, a.teamIndex])),
       });
     });
 
@@ -125,6 +138,7 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
       clearTimeout(resultsTimer);
       socket.off('player_joined');
       socket.off('player_left');
+      socket.off('teams_updated');
       socket.off('sync_time_response');
       socket.off('question_start');
       socket.off('answer_count_updated');

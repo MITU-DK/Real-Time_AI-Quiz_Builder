@@ -1,12 +1,14 @@
+import { logger } from '../../services/logger';
 import { Request, Response } from "express";
 import pool from "../../db/pool";
+import { parseId } from "../../schemas/params";
 
 export const deleteQuiz = async (req: Request, res: Response): Promise<void> => {
 
-  const quizId = parseInt(req.params.id, 10); //get quizid from url ,10-->treat as decimal & syntax: parseInt(value,radix=10)
+  const quizId = parseId(req.params.id);
   const hostId = req.user!.userId;            //get hostid from jwt token
 
-  if (isNaN(quizId)) {                //check if quizid is a number
+  if (quizId === null) {
     res.status(400).json({ error: "Invalid quiz ID." });
     return;
   }
@@ -24,7 +26,7 @@ export const deleteQuiz = async (req: Request, res: Response): Promise<void> => 
   }
 
   catch (error) {
-    console.error("[Quiz] Delete error:", error);
+    logger.error('quiz_archive_failed', { err: error });
     res.status(500).json({ error: "Internal server error." });
   }
 };

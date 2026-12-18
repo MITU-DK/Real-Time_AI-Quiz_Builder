@@ -1,8 +1,11 @@
+import { logger } from '../../services/logger';
 import { roomAdmission } from '../roomAdmission';
 import { restoreGame } from '../../services/gameSnapshot';
 import { randomBytes, createHash } from 'node:crypto';
 import { Namespace, Socket } from 'socket.io';
-import { enterRoom } from '../../services/presence';
+import { enterRoom, hostRoom } from '../../services/presence';
+import { assignNewPlayer } from '../../services/teams';
+import { broadcastTeams } from './teams.handler';
 import { verifyHostToken } from '../../controllers/auth/utils';
 import pool from '../../db/pool';
 import { ServerToClientEvents, ClientToServerEvents, SocketData, JoinRoomPayload, } from '../../types';
@@ -42,7 +45,7 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
         `INSERT INTO participants (session_id, nickname, score, resume_token_hash)
          SELECT id, $2, 0, $3 FROM game_sessions WHERE id = $1 AND status = 'lobby_waiting'
          FOR SHARE ON CONFLICT (session_id, nickname) DO UPDATE SET nickname = EXCLUDED.nickname
-         WHERE participants.resume_token_hash = EXCLUDED.resume_token_hash RETURNING id`, [session.id, nickname, tokenHash]
+         WHERE participants.resume_token_hash = EXCLUDED.resume_token_hash RETURNING id, (xmax = 0) AS inserted`, [session.id, nickname, tokenHash]
       );
 
       if (participantResult.rows.length === 0) { //participant already exist.
@@ -52,15 +55,35 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
 
       const playerId = participantResult.rows[0].id;
 
-      await enterRoom(namespace, socket, { sessionId: session.id, pin, playerId }, nickname);
+      try {
+        await enterRoom(namespace, socket, { sessionId: session.id, pin, playerId }, nickname);
+      } catch (error) {
+        // Do not leave a nickname reserved by a join that never completed. A resumed
+        // participant keeps their row; only a row created by this attempt is released.
+        if (participantResult.rows[0].inserted) {
+          await pool.query(
+            `DELETE FROM participants WHERE id = $1 AND session_id = $2 AND NOT EXISTS
+               (SELECT 1 FROM responses WHERE participant_id = $1)`, [playerId, session.id]
+          ).catch(cleanupError => logger.error('failed_join_release_failed', { err: cleanupError }));
+        }
+        throw error;
+      }
       socket.emit('player_registered', { playerId, nickname, pin, resumeToken });
 
-      console.log(`[Socket] Player "${nickname}" (id:${playerId}) joined room ${pin}`);
+      // With teams on, a new player takes the smallest team; everyone (including a resumed player) hears the split.
+      // The team count is read after the insert: if the host turns teams on later, their deal includes this player.
+      const teams = await pool.query('SELECT team_count FROM game_sessions WHERE id = $1', [session.id]);
+      if (teams.rows[0]?.team_count > 0) {
+        if (participantResult.rows[0].inserted) await assignNewPlayer(session.id, playerId);
+        await broadcastTeams(namespace, pin, session.id);
+      }
+
+      logger.info('player_joined', { sessionId: session.id, participantId: playerId });
 
     }
 
     catch (err) {
-      console.error('[Socket] join_room error:', err);
+      logger.error('join_room_failed', { err });
       socket.emit('error', 'An internal error occurred while joining the room.');
     }
 
@@ -107,12 +130,12 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
       socket.data.host = { userId: hostId, pin, expiresAt: claims.exp * 1000 };
 
       // 3. Join the Socket.IO room (same room key as players, different role)
-      socket.join(pin);
+      await socket.join([pin, hostRoom(pin)]);
 
       await restoreGame(socket, session.id, pin);
 
     } catch (err) {
-      console.error('[Socket] join_as_host error:', err);
+      logger.error('join_as_host_failed', { err });
       socket.emit('error', 'An internal error occurred while joining as host.');
     }
 

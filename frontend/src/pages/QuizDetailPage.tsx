@@ -1,4 +1,5 @@
 import { useQuizDetail } from './useQuizDetail';
+import QuizEditor from '../components/host/QuizEditor';
 
 // Kahoot-style option colors: Red / Blue / Amber / Green
 const OPTION_COLORS = [
@@ -18,7 +19,7 @@ const difficultyColor = (d: string) => {
 };
 
 const QuizDetailPage = () => {
-  const { quiz, loading, error, goBack } = useQuizDetail();
+  const { quiz, loading, error, goBack, editing, setEditing, saving, saveError, saveEdits } = useQuizDetail();
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
@@ -36,8 +37,16 @@ const QuizDetailPage = () => {
           <h1 className="text-xl font-bold text-slate-800 font-[Outfit]">
             {loading ? 'Loading…' : (quiz?.title ?? 'Quiz Detail')}
           </h1>
+          {quiz && !editing && (
+            <button
+              onClick={() => setEditing(true)}
+              className="ml-auto px-4 py-1.5 bg-white border border-slate-200 text-slate-600 text-sm font-semibold rounded-xl hover:bg-slate-50 transition cursor-pointer"
+            >
+              Edit quiz
+            </button>
+          )}
           {quiz && (
-            <span className={`ml-auto text-xs font-medium px-2.5 py-1 rounded-full ${difficultyColor(quiz.difficulty)}`}>
+            <span className={`${editing ? 'ml-auto ' : ''}text-xs font-medium px-2.5 py-1 rounded-full ${difficultyColor(quiz.difficulty)}`}>
               {quiz.difficulty}
             </span>
           )}
@@ -48,7 +57,7 @@ const QuizDetailPage = () => {
 
         {/* Error */}
         {error && (
-          <div className="bg-red-50 text-red-600 text-sm rounded-xl p-4 mb-6 border border-red-100">
+          <div role="alert" className="bg-red-50 text-red-600 text-sm rounded-xl p-4 mb-6 border border-red-100">
             {error}
           </div>
         )}
@@ -73,8 +82,12 @@ const QuizDetailPage = () => {
               <span>Created {new Date(quiz.created_at).toLocaleDateString()}</span>
             </div>
 
+            {editing && (
+              <QuizEditor quiz={quiz} saving={saving} error={saveError} onSave={saveEdits} onCancel={() => setEditing(false)} />
+            )}
+
             {/* Question list */}
-            <div className="space-y-6">
+            <div className={editing ? 'hidden' : 'space-y-6'}>
               {(quiz.questions ?? []).map((q, qi) => (
                 <div
                   key={q.id}

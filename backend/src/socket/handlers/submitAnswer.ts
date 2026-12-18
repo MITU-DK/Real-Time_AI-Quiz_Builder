@@ -1,6 +1,8 @@
+import { logger } from '../../services/logger';
 import pool from '../../db/pool';
 import { GameNamespace, GameSocket } from '../../types';
 import { endQuestion } from './endQuestion';
+import { hostRoom } from '../../services/presence';
 
 export function handleSubmitAnswer(namespace: GameNamespace, socket: GameSocket) {
   socket.on('submit_answer', async (payload, acknowledge) => {
@@ -16,20 +18,30 @@ export function handleSubmitAnswer(namespace: GameNamespace, socket: GameSocket)
     try {
       // The shared row lock orders accepted responses before the exclusive round close.
       // Scoring uses the database clock and immutable question settings.
+      // A run of consecutive correct answers adds +50 per answer after the first, capped at +150. The bonus is
+      // folded into points_awarded (so every score sum stays right) and kept in streak/streak_bonus for reproducibility.
       const accepted = await pool.query(
         `WITH active AS (
-           SELECT gs.id, q.id AS question_id, q.correct_option_index, q.points, q.time_limit_seconds,
+           SELECT gs.id, q.id AS question_id, q.quiz_id, q.correct_option_index, q.points, q.time_limit_seconds,
                   GREATEST(0, q.time_limit_seconds * 1000 -
                     FLOOR(EXTRACT(EPOCH FROM gs.due_at - statement_timestamp()) * 1000)::int) AS elapsed
            FROM game_sessions gs JOIN questions q ON q.quiz_id = gs.quiz_id AND q.question_order = $3
            WHERE gs.id = $1 AND gs.phase = 'question' AND gs.current_question_index = $3
              AND gs.due_at >= statement_timestamp() FOR SHARE OF gs
+         ), scored AS (
+           SELECT a.*, a.correct_option_index = $4 AS correct,
+                  COALESCE((SELECT r.streak FROM responses r JOIN questions pq ON pq.id = r.question_id
+                             WHERE r.participant_id = $2 AND pq.quiz_id = a.quiz_id AND pq.question_order = $3 - 1
+                               AND r.is_correct), 0) AS previous_streak
+           FROM active a
          )
          INSERT INTO responses (session_id, participant_id, question_id, selected_option_index,
-                                is_correct, response_time_ms, points_awarded)
-         SELECT id, $2, question_id, $4, correct_option_index = $4, elapsed,
-                CASE WHEN correct_option_index = $4 THEN FLOOR(points * (1 - elapsed / (2000.0 * time_limit_seconds))) ELSE 0 END
-         FROM active ON CONFLICT (participant_id, question_id) DO NOTHING RETURNING question_id`,
+                                is_correct, response_time_ms, points_awarded, streak, streak_bonus)
+         SELECT id, $2, question_id, $4, correct, elapsed,
+                CASE WHEN correct THEN FLOOR(points * (1 - elapsed / (2000.0 * time_limit_seconds))) + LEAST(150, 50 * previous_streak) ELSE 0 END,
+                CASE WHEN correct THEN previous_streak + 1 ELSE 0 END,
+                CASE WHEN correct THEN LEAST(150, 50 * previous_streak) ELSE 0 END
+         FROM scored ON CONFLICT (participant_id, question_id) DO NOTHING RETURNING question_id`,
         [sessionId, playerId, questionIndex, selectedOptionIndex]
       );
       if (!accepted.rowCount) {
@@ -49,10 +61,11 @@ export function handleSubmitAnswer(namespace: GameNamespace, socket: GameSocket)
         [sessionId, accepted.rows[0].question_id]
       );
       const { answers, players } = counts.rows[0];
-      namespace.to(pin).emit('answer_count_updated', { answerCount: answers, questionIndex });
+      // Only the host screen renders the tally, so it is not fanned out to every player.
+      namespace.to(hostRoom(pin)).emit('answer_count_updated', { answerCount: answers, questionIndex });
       if (answers >= players) await endQuestion(namespace, pin, sessionId, questionIndex);
     } catch (error) {
-      console.error('[game] Could not submit answer:', error);
+      logger.error('answer_failed', { sessionId, participantId: playerId, questionIndex, err: error });
       socket.emit('error', 'Failed to process your answer.');
     }
   });

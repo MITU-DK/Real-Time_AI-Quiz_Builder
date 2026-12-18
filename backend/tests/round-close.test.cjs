@@ -24,8 +24,10 @@ test('round close settles accepted answers once and publishes final ranks atomic
     try { await db.query('DROP SCHEMA ' + schema + ' CASCADE'); }
     finally { await db.end(); }
   });
-  const migration = fs.readFileSync(path.join(__dirname, '../src/db/migrations/init.sql'), 'utf8');
-  await db.query(migration);
+  const dir = path.join(__dirname, '../src/db/migrations');
+  for (const file of ['init.sql', ...fs.readdirSync(dir).filter(n => n.endsWith('.sql') && n !== 'init.sql').sort()]) {
+    await db.query(fs.readFileSync(path.join(dir, file), 'utf8'));
+  }
   await db.query(`
     INSERT INTO users(email,password_hash,display_name) VALUES ('test@example.test','test','Host');
     INSERT INTO quizzes(host_id,title,topic,difficulty) VALUES (1,'Quiz','Topic','easy');

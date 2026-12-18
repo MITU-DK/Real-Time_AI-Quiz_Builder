@@ -1,6 +1,9 @@
+import { logger } from '../../services/logger';
 import { Request, Response } from 'express';
 import pool from '../../db/pool';
+import { isPin } from '../../schemas/params';
 import { GameResultsResponse, GameResultEntry } from '../../types';
+import { teamsFor } from '../../services/standings';
 
 // GET /api/game/:pin/results
 //
@@ -12,6 +15,10 @@ import { GameResultsResponse, GameResultEntry } from '../../types';
 
 export const getGameResults = async (req: Request, res: Response): Promise<void> => {
   const { pin } = req.params;
+  if (!isPin(pin)) {
+    res.status(400).json({ error: 'Invalid game PIN.' });
+    return;
+  }
 
   try {
 
@@ -36,7 +43,7 @@ export const getGameResults = async (req: Request, res: Response): Promise<void>
     // 3. Fetch all participants ordered by final_rank ascending (1st place first).
     //    final_rank is written by endQuestion.ts when game_over fires.
     const participantsResult = await pool.query(
-      `SELECT id, nickname, score, final_rank FROM participants WHERE session_id = $1 ORDER BY final_rank ASC NULLS LAST`, [session.id]
+      `SELECT id, nickname, score, final_rank, team_index FROM participants WHERE session_id = $1 ORDER BY final_rank ASC NULLS LAST`, [session.id]
     );
 
     const players: GameResultEntry[] = participantsResult.rows.map((row) => ({
@@ -44,18 +51,21 @@ export const getGameResults = async (req: Request, res: Response): Promise<void>
       nickname: row.nickname,
       score: row.score,
       finalRank: row.final_rank ?? null,
+      teamIndex: row.team_index ?? null,
     }));
+    const teamCount = (await pool.query('SELECT team_count FROM game_sessions WHERE id = $1', [session.id])).rows[0].team_count;
 
     const response: GameResultsResponse = {
       pin,
       status: session.status,
       players,
+      teams: teamsFor(players, teamCount),
     };
 
     res.status(200).json(response);
 
   } catch (err) {
-    console.error('[getGameResults] Error:', err);
+    logger.error('results_read_failed', { err });
     res.status(500).json({ error: 'Failed to fetch game results.' });
   }
 };

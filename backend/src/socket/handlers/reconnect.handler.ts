@@ -1,3 +1,4 @@
+import { logger } from '../../services/logger';
 import { roomAdmission } from '../roomAdmission';
 import { restoreGame } from '../../services/gameSnapshot';
 import { createHash } from 'node:crypto';
@@ -44,11 +45,11 @@ export const handleReconnect = (namespace: GameNamespace, socket: GameSocket) =>
       await enterRoom(namespace, socket, { sessionId: session_id, pin, playerId }, nickname);
       await restoreGame(socket, session_id, pin, playerId);
 
-      console.log(`[Socket] Player "${nickname}" (id:${playerId}) successfully reconciled into room ${pin}`);
+      logger.info('player_reconciled', { sessionId: session_id, participantId: playerId });
 
     }
     catch (err) {
-      console.error('[Socket] rejoin_room error:', err);
+      logger.error('rejoin_failed', { err });
       socket.emit('error', 'An internal error occurred during reconnection.');
     }
   }));

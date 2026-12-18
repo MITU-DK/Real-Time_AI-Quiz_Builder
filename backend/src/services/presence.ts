@@ -2,6 +2,10 @@ import { redis } from '../config/redis';
 import { GameNamespace, GameSocket } from '../types';
 
 export const presenceKey = (pin: string) => `room:${pin}:connections`;
+export const hostRoom = (pin: string) => `${pin}:host`;
+
+// Presence is rebuilt from live sockets. The expiry only reclaims keys of abandoned rooms.
+const PRESENCE_TTL_SECONDS = 24 * 60 * 60;
 
 export async function enterRoom(namespace: GameNamespace, socket: GameSocket,
   membership: { sessionId: number; playerId: number; pin: string }, nickname: string) {
@@ -9,6 +13,7 @@ export async function enterRoom(namespace: GameNamespace, socket: GameSocket,
   socket.data.playerSession = membership;
   socket.data.nickname = nickname;
   const added = await redis.hset(presenceKey(pin), String(playerId), socket.id);
+  await redis.expire(presenceKey(pin), PRESENCE_TTL_SECONDS);
   if (socket.disconnected) {
     await leaveRoom(namespace, socket);
     return;

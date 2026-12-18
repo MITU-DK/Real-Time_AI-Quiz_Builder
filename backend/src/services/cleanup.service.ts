@@ -1,3 +1,4 @@
+import { logger } from './logger';
 import { redis } from '../config/redis';
 
 // cleanupGame
@@ -23,5 +24,5 @@ export const cleanupGame = async (pin: string, playerIds: number[]): Promise<voi
 
   await Promise.all([redis.del(...keysToDelete), redis.zrem('game_updates', pin)]);
 
-  console.log(`[Cleanup] Purged ${keysToDelete.length} Redis keys for room ${pin}.`);
+  logger.debug('redis_cleanup', { keys: keysToDelete.length });
 };

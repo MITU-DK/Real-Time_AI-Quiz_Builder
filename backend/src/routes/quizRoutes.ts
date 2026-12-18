@@ -5,6 +5,7 @@ import {
   getQuizById,
   getMyQuizzes,
   deleteQuiz,
+  updateQuiz,
   generateQuizController,
 } from '../controllers/quiz';
 import { authenticateToken } from '../middleware/authMiddleware';
@@ -18,7 +19,7 @@ router.use(authenticateToken);
 // POST   /api/quizzes/generate — Generate a quiz using Groq AI (rate limited)
 router.post('/generate', quizGenerationLimiter, asyncRoute(generateQuizController));
 
-// GET    /api/quizzes          — List all quizzes for the logged-in host
+// GET    /api/quizzes          — List the logged-in host's quizzes, newest first (paginated)
 router.get('/', asyncRoute(getMyQuizzes));
 
 // POST   /api/quizzes          — Save a new quiz with questions (atomic transaction)
@@ -27,7 +28,10 @@ router.post('/', asyncRoute(createQuiz));
 // GET    /api/quizzes/:id      — Get a specific quiz with all its questions
 router.get('/:id', asyncRoute(getQuizById));
 
-// DELETE /api/quizzes/:id      — Delete a quiz (cascades to questions)
+// PUT    /api/quizzes/:id      — Correct a quiz's title and existing questions
+router.put('/:id', asyncRoute(updateQuiz));
+
+// DELETE /api/quizzes/:id      — Archive a quiz (games already played keep their history)
 router.delete('/:id', asyncRoute(deleteQuiz));
 
 export default router;

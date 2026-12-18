@@ -1,3 +1,4 @@
+import { logger } from '../services/logger';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import pool from './pool';
@@ -26,6 +27,6 @@ async function migrate() {
 }
 
 migrate().catch(error => {
-  console.error('[DB] Migration failed:', error);
+  logger.error('migration_failed', { err: error });
   process.exitCode = 1;
 }).finally(() => pool.end());

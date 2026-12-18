@@ -1,7 +1,7 @@
 //Game Store (Zustand)
 
 import { create } from 'zustand';
-import type { AnswerReceipt, GamePhase, Player, LeaderboardEntry, QuestionStartPayload, } from '../types';
+import type { AnswerReceipt, GamePhase, Player, LeaderboardEntry, QuestionStartPayload, TeamStanding } from '../types';
 import { getSocket } from '../services/socket';
 
 interface GameState {
@@ -26,6 +26,11 @@ interface GameState {
   error: string;
   answerCount: number; // how many players have answered current question
 
+  //Teams (teamCount 0 = off). assignments maps playerId to a zero-based team number.
+  teamCount: number;
+  assignments: Record<number, number>;
+  teams: TeamStanding[];
+
   //Results
   correctOptionIndex: number | null;
   leaderboard: LeaderboardEntry[];
@@ -42,6 +47,9 @@ interface GameState {
   setPhase: (phase: GamePhase) => void;
   setAnswerCount: (count: number) => void;
   setMyPlayer: (playerId: number, nickname: string) => void;
+  setTeams: (teamCount: number) => void;
+  movePlayer: (playerId: number, teamIndex: number) => void;
+  sendReaction: (emoji: string) => void;
   submitAnswer: (optionIndex: number) => void;
   resetGame: () => void;
 }
@@ -60,6 +68,9 @@ const initialState = {
   pending: false,
   error: '',
   answerCount: 0,
+  teamCount: 0,
+  assignments: {} as Record<number, number>,
+  teams: [] as TeamStanding[],
   correctOptionIndex: null as number | null,
   leaderboard: [] as LeaderboardEntry[],
   finalLeaderboard: [] as LeaderboardEntry[],
@@ -101,6 +112,11 @@ export const useGameStore = create<GameState>((set, get) => ({
         }
       });
   },
+
+  // Host controls (the server refuses anyone else and anything after the lobby).
+  setTeams: (teamCount) => getSocket().emit('set_teams', { pin: get().pin, teamCount }),
+  movePlayer: (playerId, teamIndex) => getSocket().emit('move_player', { pin: get().pin, playerId, teamIndex }),
+  sendReaction: (emoji) => getSocket().emit('send_reaction', { pin: get().pin, emoji }),
 
   resetGame: () => set({ ...initialState }),
 

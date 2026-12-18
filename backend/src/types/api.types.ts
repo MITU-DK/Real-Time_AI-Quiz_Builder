@@ -1,3 +1,4 @@
+import type { TeamStanding } from './socket.types';
 import { QuizRow, QuestionRow } from './db.types';
 
 // ─── API Request Body Types ───────────────────────────────────────────────────
@@ -37,6 +38,7 @@ export interface QuizWithQuestions extends QuizRow {
 
 // One player's final result returned by GET /api/game/:pin/results
 export interface GameResultEntry {
+  teamIndex: number | null;
   playerId: number;
   nickname: string;
   score: number;
@@ -48,6 +50,7 @@ export interface GameResultsResponse {
   pin: string;
   status: string;
   players: GameResultEntry[];
+  teams: TeamStanding[];
 }
 
 // ─── Auth Types ───────────────────────────────────────────────────────────────
