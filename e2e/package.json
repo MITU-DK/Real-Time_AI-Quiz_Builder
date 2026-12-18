@@ -1,5 +1,5 @@
 {
-  "name": "quizarena-e2e",
+  "name": "quizmat-e2e",
   "private": true,
   "version": "1.0.0",
   "description": "End-to-end tests: a real browser plays a whole game against a real backend",

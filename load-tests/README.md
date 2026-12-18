@@ -1,4 +1,4 @@
-# QuizArena — Load Tests
+# Quizmat — Load Tests
 
 `load-test.js` drives the Socket.IO `/game` namespace with virtual players and **exits non-zero when a threshold is violated**, so it can gate a pipeline.
 

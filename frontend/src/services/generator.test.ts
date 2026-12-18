@@ -86,9 +86,9 @@ describe('draft storage', () => {
     expect(loadDraft(s, 8)).toBeNull();
   });
   it('treats corrupt or malformed data as no draft', () => {
-    s.setItem('quizarena:draft:7', '{nope');
+    s.setItem('quizmat:draft:7', '{nope');
     expect(loadDraft(s, 7)).toBeNull();
-    s.setItem('quizarena:draft:7', JSON.stringify({ draft: { questions: 'x' }, topic: 1 }));
+    s.setItem('quizmat:draft:7', JSON.stringify({ draft: { questions: 'x' }, topic: 1 }));
     expect(loadDraft(s, 7)).toBeNull();
   });
   it('clearDraft removes it, and a storage that throws never breaks the page', () => {

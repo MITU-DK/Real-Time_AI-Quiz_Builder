@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Turns a fresh Ubuntu 24.04 server into a running QuizArena. Safe to run again: it keeps the existing secrets and data.
+# Turns a fresh Ubuntu 24.04 server into a running Quizmat. Safe to run again: it keeps the existing secrets and data.
 #   sudo bash deploy/aws/setup.sh my-quiz.duckdns.org
 set -euo pipefail
 
@@ -47,7 +47,7 @@ if [[ ! -e .env ]]; then
     umask 077
     cat > .env <<ENV
 COMPOSE_FILE=docker-compose.yml:deploy/aws/docker-compose.yml
-COMPOSE_PROJECT_NAME=quizarena
+COMPOSE_PROJECT_NAME=quizmat
 SITE_ADDRESS=$site
 PUBLIC_URL=https://$site
 EXTRA_ORIGINS=
@@ -64,7 +64,7 @@ else
 fi
 
 echo "== Daily backup"
-echo "17 20 * * * root $app/deploy/aws/backup.sh >> /var/log/quizarena-backup.log 2>&1" > /etc/cron.d/quizarena-backup
+echo "17 20 * * * root $app/deploy/aws/backup.sh >> /var/log/quizmat-backup.log 2>&1" > /etc/cron.d/quizmat-backup
 
 echo "== Building and starting (about ten minutes the first time)"
 bash deploy/aws/start.sh

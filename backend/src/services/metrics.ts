@@ -26,7 +26,7 @@ export const snapshot = () => ({
 
 export const resetMetrics = () => { counters.clear(); gauges.clear(); timings.clear(); };
 
-const promName = (name: string) => `quizarena_${name.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+const promName = (name: string) => `quizmat_${name.replace(/[^a-zA-Z0-9_]/g, '_')}`;
 
 // The same numbers in Prometheus text exposition format, for a scraper. Timings become a summary (count and sum,
 // so an average can be graphed) plus a separate gauge for the largest observation.

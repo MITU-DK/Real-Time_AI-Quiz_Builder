@@ -1,4 +1,4 @@
-# ⚡ QuizArena — Real-Time AI-Powered Quiz Platform
+# ⚡ Quizmat — Real-Time AI-Powered Quiz Platform
 
 > A full-stack multiplayer quiz application. Hosts generate a quiz draft from any topic with AI, review and correct it, then run live game sessions where players compete in real time from their own devices.
 
@@ -11,13 +11,13 @@
 
 **🔗 [Live App](https://real-time-ai-quiz-builder.vercel.app/)** · **▶️ [Watch Demo](https://youtu.be/YTDhTV0_4sA)**
 
-[![QuizArena Demo](https://img.youtube.com/vi/YTDhTV0_4sA/maxresdefault.jpg)](https://youtu.be/YTDhTV0_4sA)
+[![Quizmat Demo](https://img.youtube.com/vi/YTDhTV0_4sA/maxresdefault.jpg)](https://youtu.be/YTDhTV0_4sA)
 
 ---
 
 ## 🎯 What It Does
 
-QuizArena is a **Kahoot-style real-time multiplayer quiz platform** with an AI-first content pipeline. It removes the manual effort of quiz creation entirely.
+Quizmat is a **Kahoot-style real-time multiplayer quiz platform** with an AI-first content pipeline. The name is *quiz* plus *kismat*, the Hindi word for luck: you need to know the answer, but in Heist mode luck decides what the chest holds. It removes the manual effort of quiz creation entirely.
 
 | Role   | Experience |
 |--------|------------|

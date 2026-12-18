@@ -1,10 +1,12 @@
-# QuizArena upgrade roadmap (A → B → C)
+# Quizmat upgrade roadmap (A → B → C)
+
+The app was called QuizArena until 2026-12-18; older plans and this file's name still use that name.
 
 Written 17 December 2026, after audit findings 01–42 were fixed (see `PROJECT_AUDIT.md`).
 
 ## Why
 
-QuizArena is a resume project. The owner will apply to whichever role opens first, in this order of priority:
+Quizmat is a resume project. The owner will apply to whichever role opens first, in this order of priority:
 
 1. **Backend** (primary)
 2. **Full-stack**

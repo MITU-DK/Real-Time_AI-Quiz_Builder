@@ -104,8 +104,8 @@ const AssignmentPage = () => {
         {reportNow?.error && <p role="alert" className="font-bold text-bad">{reportNow.error}</p>}
         {reportData && <>
           <div className="flex flex-wrap gap-3">
-            <button onClick={() => downloadCsv(`quizarena-homework-${assignment.code}-standings.csv`, standingsCsv(reportData.players))} className="btn"><Download size={17} aria-hidden="true" />Download standings CSV</button>
-            <button onClick={() => downloadCsv(`quizarena-homework-${assignment.code}-questions.csv`, questionsCsv(reportData.questions))} className="btn"><Download size={17} aria-hidden="true" />Download questions CSV</button>
+            <button onClick={() => downloadCsv(`quizmat-homework-${assignment.code}-standings.csv`, standingsCsv(reportData.players))} className="btn"><Download size={17} aria-hidden="true" />Download standings CSV</button>
+            <button onClick={() => downloadCsv(`quizmat-homework-${assignment.code}-questions.csv`, questionsCsv(reportData.questions))} className="btn"><Download size={17} aria-hidden="true" />Download questions CSV</button>
           </div>
           <QuestionBars questions={reportData.questions} />
         </>}

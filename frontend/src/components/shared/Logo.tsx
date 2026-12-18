@@ -7,7 +7,7 @@ export default function Logo({ size = 'md', onInk = false }: { size?: 'md' | 'lg
         <i className={`${cell} rounded-[3px] bg-answer-red`} /><i className={`${cell} rounded-[3px] bg-answer-blue`} />
         <i className={`${cell} rounded-[3px] bg-answer-yellow`} /><i className={`${cell} rounded-[3px] bg-answer-green`} />
       </span>
-      <span className={`font-display font-extrabold tracking-tight ${size === 'lg' ? 'text-4xl' : 'text-2xl'} ${onInk ? 'text-white' : 'text-ink'}`}>QuizArena</span>
+      <span className={`font-display font-extrabold tracking-tight ${size === 'lg' ? 'text-4xl' : 'text-2xl'} ${onInk ? 'text-white' : 'text-ink'}`}>Quizmat</span>
     </span>
   );
 }

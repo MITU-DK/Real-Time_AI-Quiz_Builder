@@ -9,7 +9,7 @@ export default function PublicHeader({ onInk = false }: { onInk?: boolean }) {
   return (
     <header className={onInk ? '' : 'border-b-[2.5px] border-ink bg-white'}>
       <div className="mx-auto flex h-[72px] max-w-[1200px] items-center justify-between gap-3 px-5 sm:px-8">
-        <Link to="/" aria-label="QuizArena home"><Logo onInk={onInk} /></Link>
+        <Link to="/" aria-label="Quizmat home"><Logo onInk={onInk} /></Link>
         <nav aria-label="Main" className="flex items-center gap-1 sm:gap-4">
           <Link to="/library" className={`${link} ${signedIn ? '' : 'max-sm:hidden'}`}>Library</Link>
           {signedIn

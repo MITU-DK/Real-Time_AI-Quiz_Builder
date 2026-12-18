@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
-  title: QuizArena API
+  title: Quizmat API
   version: 1.0.0
   description: |
-    REST API for the QuizArena host dashboard. Live gameplay (joining, questions, answers, leaderboard) uses
+    REST API for the Quizmat host dashboard. Live gameplay (joining, questions, answers, leaderboard) uses
     Socket.IO on the `/game` namespace and is not described here.
 
     Every error response has the shape `{ "error": "message" }`. Sign in with `POST /api/auth/login`, then send the
