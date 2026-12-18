@@ -1,4 +1,4 @@
-# Deploying QuizArena
+# Deploying Quizmat
 
 Two ways to run it: everything in Docker on one machine (below), or the pieces on your own hosts. For a public server with HTTPS, follow [DEPLOY-AWS.md](./DEPLOY-AWS.md). Either way you need PostgreSQL 16, Redis 7 and the Node 24 backend; the frontend is static files.
 

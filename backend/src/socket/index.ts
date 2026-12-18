@@ -30,7 +30,7 @@ export const initSocket = (httpServer: HttpServer): SocketIOServer => {
     // Redis Streams adapter: a broadcast from any backend instance reaches every connected client, and the
     // sessions needed for connection state recovery live in Redis, so a client that drops from one instance
     // can resume on another. The adapter duplicates this client for its own blocking reads.
-    adapter: createAdapter(redis, { streamName: 'quizarena:sio', sessionKeyPrefix: 'quizarena:sio:session:' }),
+    adapter: createAdapter(redis, { streamName: 'quizmat:sio', sessionKeyPrefix: 'quizmat:sio:session:' }),
     // Connection state recovery: if connection drops briefly, Socket.IO can
     // restore event history and room memberships automatically.
     connectionStateRecovery: {

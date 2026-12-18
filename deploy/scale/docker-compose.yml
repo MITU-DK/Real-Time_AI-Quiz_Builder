@@ -1,4 +1,4 @@
-# Two QuizArena backends behind nginx, sharing one PostgreSQL and one Redis.
+# Two Quizmat backends behind nginx, sharing one PostgreSQL and one Redis.
 #   cp deploy/scale/.env.example deploy/scale/.env   # then edit the values
 #   docker compose -f deploy/scale/docker-compose.yml --env-file deploy/scale/.env up -d --build --wait
 # The entry point is http://localhost:8080 . Everything is bound to loopback only.

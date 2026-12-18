@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts a backup in place of the current database:  sudo bash deploy/aws/restore.sh /var/backups/quizarena/quiz-....dump
+# Puts a backup in place of the current database:  sudo bash deploy/aws/restore.sh /var/backups/quizmat/quiz-....dump
 # The backup is loaded beside the live database first, so a broken file changes nothing. The replaced database is kept.
 set -euo pipefail
 

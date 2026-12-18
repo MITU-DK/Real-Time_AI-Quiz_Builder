@@ -1,5 +1,5 @@
 /**
- * load-test.js — Socket.IO load tester for QuizArena
+ * load-test.js — Socket.IO load tester for Quizmat
  *
  * Scenarios (SCENARIO env var):
  *   lobby (default)  Many bots join an existing lobby and hold their connections.
@@ -245,7 +245,7 @@ async function runGame() {
 }
 
 async function main() {
-  console.log(`\nQuizArena load test (${SCENARIO}) against ${TARGET}  run ${RUN_ID}`);
+  console.log(`\nQuizmat load test (${SCENARIO}) against ${TARGET}  run ${RUN_ID}`);
   const startedAt = Date.now();
   const detail = SCENARIO === 'game' ? await runGame() : await runLobby();
   sockets.forEach(s => { s.__closing = true; s.disconnect(); });

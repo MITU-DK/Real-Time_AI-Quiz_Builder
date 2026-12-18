@@ -16,7 +16,7 @@ const LoginPage = () => {
     <div className="flex min-h-screen flex-col lg:grid lg:grid-cols-[1.05fr_1fr]">
       {/* The arena: what players will see on the big screen. On a small window only its bar is left, so the form comes first. */}
       <section className="on-ink flex items-center justify-between gap-3 bg-ink px-4 py-4 text-white sm:px-8 lg:min-h-screen lg:flex-col lg:items-start lg:gap-12 lg:px-12 lg:py-12">
-        <Link to="/" aria-label="QuizArena home" className="flex-none"><Logo onInk /></Link>
+        <Link to="/" aria-label="Quizmat home" className="flex-none"><Logo onInk /></Link>
         <div className="live hidden !min-h-0 lg:block">
           <p className="font-display text-xl font-semibold text-white/80">Players type this on their phones</p>
           <div className="mt-4"><PinTiles value="482917" className="text-[clamp(3.2rem,6.6vw,6.5rem)]" /></div>

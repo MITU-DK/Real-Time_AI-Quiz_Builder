@@ -29,7 +29,7 @@ export default function PracticePage() {
   return (
     <main className="live on-ink px-5 py-8">
       <div className="mx-auto w-full max-w-2xl">
-        <Link to="/" aria-label="QuizArena home" className="inline-block"><Logo onInk /></Link>
+        <Link to="/" aria-label="Quizmat home" className="inline-block"><Logo onInk /></Link>
 
         {error && (
           <div role="alert" className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border-2 border-bad bg-[#ffe9ec] p-4 font-semibold text-bad">

@@ -66,7 +66,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export type SavedDraft = { draft: QuizDraft; topic: string };
 // "ai" is the draft on the dashboard; "new" is the quiz being written by hand.
 export type DraftSlot = 'ai' | 'new';
-const keyFor = (userId: number, slot: DraftSlot) => `quizarena:draft:${slot === 'ai' ? '' : `${slot}:`}${userId}`;
+const keyFor = (userId: number, slot: DraftSlot) => `quizmat:draft:${slot === 'ai' ? '' : `${slot}:`}${userId}`;
 
 const isDraft = (value: unknown): value is QuizDraft => {
   const d = value as QuizDraft | null;

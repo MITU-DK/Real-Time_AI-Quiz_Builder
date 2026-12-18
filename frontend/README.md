@@ -1,4 +1,4 @@
-# QuizArena frontend
+# Quizmat frontend
 
 React 19, TypeScript, Vite, Tailwind CSS and Zustand. See the [root README](../README.md) for the product overview, setup and architecture.
 

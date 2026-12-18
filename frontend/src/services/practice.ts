@@ -5,7 +5,7 @@ import { answerPayload } from './answers';
 import { request } from './api';
 import type { PlayerAnswer, PracticeAdded, PracticeAnswerResult, PracticeSource, PracticeState } from '../types';
 
-const KEY = 'quizarena.practice';
+const KEY = 'quizmat.practice';
 const DAY_MS = 86_400_000;
 
 export const savePracticeToken = (token: string) => localStorage.setItem(KEY, token);

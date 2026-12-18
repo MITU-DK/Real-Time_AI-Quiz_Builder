@@ -134,7 +134,11 @@ jobs:
 
   # The images and the server setup of deploy/aws, with HTTPS (Caddy signs its own certificate for localhost).
   deploy:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm] # the AWS server in the guide has an Arm processor
+    runs-on: ${{ matrix.runner }}
     env:
       COMPOSE_FILE: docker-compose.yml:deploy/aws/docker-compose.yml:/tmp/ports.yml
       SITE_ADDRESS: localhost
@@ -148,6 +152,7 @@ jobs:
         with:
           node-version: 24
       - run: shellcheck deploy/aws/*.sh
+        if: matrix.runner == 'ubuntu-latest'
       - name: Use port 8443, because GitHub's machine already uses 443
         run: |
           echo 'services: { caddy: { ports: !override ["127.0.0.1:8443:443"] } }' > /tmp/ports.yml

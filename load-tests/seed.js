@@ -1,5 +1,5 @@
 /**
- * seed.js — creates a throwaway host account and a quiz on a running QuizArena server, then prints
+ * seed.js — creates a throwaway host account and a quiz on a running Quizmat server, then prints
  * the environment variables the game scenario needs:
  *
  *   eval "$(TARGET_URL=http://localhost:3001 node load-tests/seed.js)"

@@ -98,8 +98,8 @@ const PastResultsPage = () => {
         {shownReport?.error && <p role="alert" className="font-bold text-bad">{shownReport.error}</p>}
         {reportData && <>
           <div className="flex flex-wrap gap-3">
-            <button onClick={() => downloadCsv(`quizarena-${pin}-standings.csv`, standingsCsv(reportData.players))} className="btn"><Download size={17} aria-hidden="true" />Download standings CSV</button>
-            <button onClick={() => downloadCsv(`quizarena-${pin}-questions.csv`, questionsCsv(reportData.questions))} className="btn"><Download size={17} aria-hidden="true" />Download questions CSV</button>
+            <button onClick={() => downloadCsv(`quizmat-${pin}-standings.csv`, standingsCsv(reportData.players))} className="btn"><Download size={17} aria-hidden="true" />Download standings CSV</button>
+            <button onClick={() => downloadCsv(`quizmat-${pin}-questions.csv`, questionsCsv(reportData.questions))} className="btn"><Download size={17} aria-hidden="true" />Download questions CSV</button>
           </div>
           <WeakSpots pin={pin!} initial={reportData.summary ?? null} />
           <QuestionBars questions={reportData.questions} />

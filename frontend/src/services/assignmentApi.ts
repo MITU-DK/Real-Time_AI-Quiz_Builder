@@ -7,7 +7,7 @@ import type {
   AssignmentInfo, AssignmentSubmissions, AssignmentSummary, AttemptAnswerResult, AttemptState, GameReport, PlayerAnswer,
 } from '../types';
 
-const tokenKey = (code: string) => `quizarena.attempt.${code.toUpperCase()}`;
+const tokenKey = (code: string) => `quizmat.attempt.${code.toUpperCase()}`;
 
 export const saveAttemptToken = (code: string, token: string) => localStorage.setItem(tokenKey(code), token);
 export const loadAttemptToken = (code: string) => localStorage.getItem(tokenKey(code));

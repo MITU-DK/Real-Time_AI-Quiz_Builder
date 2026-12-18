@@ -1,4 +1,4 @@
-# QuizArena UI direction
+# Quizmat UI direction
 
 Reference check (Kahoot, Gimkit, Wayground/Quizizz, 2026-12-18): this category is flat saturated colour, thick shapes, big
 friendly type and huge tap targets, with no soft grey SaaS cards. The old UI used white cards, pale blue, Inter/Outfit and

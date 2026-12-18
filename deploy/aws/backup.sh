@@ -5,7 +5,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
 
-dir="${BACKUP_DIR:-/var/backups/quizarena}"
+dir="${BACKUP_DIR:-/var/backups/quizmat}"
 mkdir -p "$dir"
 file="$dir/quiz-$(date -u +%Y%m%dT%H%M%SZ).dump"
 trap 'rm -f "$file.part"' EXIT
