@@ -32,15 +32,16 @@ const PlayerGamePage = () => {
     countdown,
     teams,
     myTeamIndex,
-    streakText
+    streakText,
+    explanation
   } = usePlayerGame();
 
   if (countdown !== null) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-600 to-indigo-700">
-        <div className="text-center animate-countdown" key={countdown}>
-          <p className="text-9xl font-bold text-white font-[Outfit] drop-shadow-xl">{countdown}</p>
-          <p className="text-xl text-white/70 mt-4">Get ready!</p>
+      <div className="live on-ink flex items-center justify-center bg-sun !text-ink">
+        <div className="animate-countdown text-center" key={countdown}>
+          <p className="font-display text-[clamp(9rem,50vw,20rem)] font-extrabold leading-none">{countdown}</p>
+          <p className="font-display text-2xl font-bold">Get ready</p>
         </div>
       </div>
     );
@@ -66,6 +67,7 @@ const PlayerGamePage = () => {
         correctOptionText={correctOptionText}
         myScore={myScore}
         streakText={streakText}
+        explanation={explanation}
       />
     );
   } else if (phase === 'leaderboard') {
@@ -84,8 +86,8 @@ const PlayerGamePage = () => {
   } else {
     // Connecting fallback
     screen = (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <p className="text-slate-400 animate-pulse-slow">Connecting…</p>
+      <div className="live flex items-center justify-center">
+        <p className="hint animate-pulse-slow text-xl">Connecting…</p>
       </div>
     );
     reactions = false;

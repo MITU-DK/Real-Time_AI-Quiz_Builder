@@ -20,10 +20,10 @@ const ReactionBar = () => {
 
   return (
     <div role="group" aria-label="Send a reaction to the host screen"
-      className="fixed inset-x-0 bottom-0 z-40 flex justify-center gap-2 border-t border-slate-200 bg-white/90 p-2 backdrop-blur">
+      className="fixed inset-x-0 bottom-0 z-40 flex justify-center gap-2 border-t-[2.5px] border-white/25 bg-ink/95 p-2 backdrop-blur">
       {REACTIONS.map(emoji => (
         <button key={emoji} onClick={() => send(emoji)} disabled={cooling} aria-label={`Send ${emoji} reaction`}
-          className="h-11 w-11 cursor-pointer rounded-xl bg-slate-100 text-2xl transition active:scale-90 disabled:cursor-not-allowed disabled:opacity-40">
+          className="h-12 w-12 cursor-pointer rounded-xl bg-white/15 text-2xl transition active:scale-90 disabled:cursor-not-allowed disabled:opacity-40">
           {emoji}
         </button>
       ))}

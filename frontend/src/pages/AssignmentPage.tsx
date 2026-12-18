@@ -5,6 +5,8 @@ import { getAssignmentReport, getSubmissions } from '../services/assignmentApi';
 import { downloadCsv, questionsCsv, standingsCsv } from '../services/report';
 import QuestionBars from '../components/host/QuestionBars';
 import { shareLink } from '../components/homework/shareLink';
+import TeacherHeader from '../components/shared/TeacherHeader';
+import { ArrowLeft, Download } from 'lucide-react';
 import type { AssignmentSubmissions, GameReport } from '../types';
 
 // The host's view of one homework assignment: who submitted, a leaderboard, and the same plain-count report as a game.
@@ -39,73 +41,77 @@ const AssignmentPage = () => {
   const reportData = reportNow?.value ?? null;
   const detail = current?.value ?? null;
 
-  if (!Number.isSafeInteger(assignmentId)) return <p className="p-8 text-red-600">Invalid assignment.</p>;
-  if (!current) return <div className="min-h-screen flex items-center justify-center text-slate-500 animate-pulse">Loading submissions…</div>;
+  const shell = (content: React.ReactNode) => (
+    <div className="min-h-screen">
+      <TeacherHeader>
+        <button onClick={() => navigate('/dashboard')} className="btn btn-quiet"><ArrowLeft size={17} aria-hidden="true" />Dashboard</button>
+      </TeacherHeader>
+      <main className="mx-auto max-w-[960px] px-5 py-10 sm:px-8">{content}</main>
+    </div>
+  );
+
+  if (!Number.isSafeInteger(assignmentId)) return shell(<p role="alert" className="font-bold text-bad">Invalid assignment.</p>);
+  if (!current) return shell(<p role="status" className="hint animate-pulse-slow py-16 text-center text-lg">Loading submissions…</p>);
   if (!detail) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-8 text-center">
-        <p className="font-bold text-red-500">{current.error}</p>
-        <button onClick={() => navigate('/dashboard')} className="px-6 py-2 bg-slate-200 rounded-lg font-bold cursor-pointer">Go to Dashboard</button>
-      </div>
-    );
+    return shell(
+      <div role="alert" className="panel mx-auto max-w-lg p-8 text-center">
+        <p className="mb-4 text-xl font-bold text-bad">{current.error}</p>
+        <button onClick={() => navigate('/dashboard')} className="btn btn-primary">Go to dashboard</button>
+      </div>);
   }
 
   const { assignment, submissions } = detail;
-  return (
-    <div className="min-h-screen bg-slate-50 p-6 md:p-10">
-      <div className="mx-auto max-w-3xl">
-        <button onClick={() => navigate('/dashboard')} className="text-sm text-slate-500 underline cursor-pointer">← Dashboard</button>
-        <h1 className="mt-3 font-[Outfit] text-3xl font-bold text-slate-900">{assignment.quizTitle}</h1>
-        <p className="mt-1 text-slate-600">
-          {assignment.open ? 'Open until' : 'Closed'} {new Date(assignment.deadline).toLocaleString()} · {submissions.filter(s => s.status === 'finished').length} of {submissions.length} submitted
-        </p>
-        <p className="mt-2 break-all rounded-lg bg-white p-2 text-sm text-slate-700">Student link: {shareLink(assignment.code)}</p>
+  return shell(<>
+    <h1 className="text-4xl font-extrabold sm:text-5xl">{assignment.quizTitle}</h1>
+    <p className="hint mt-2 text-lg">
+      {assignment.open ? 'Open until' : 'Closed'} {new Date(assignment.deadline).toLocaleString()}, {submissions.filter(s => s.status === 'finished').length} of {submissions.length} submitted
+    </p>
+    <p className="panel-flat mt-4 break-all px-4 py-3 font-medium">Student link: {shareLink(assignment.code)}</p>
 
-        <div role="tablist" aria-label="Assignment view" className="mt-6 flex gap-2">
-          {(['submissions', 'questions'] as const).map(name => (
-            <button key={name} role="tab" aria-selected={tab === name} onClick={() => setTab(name)}
-              className={`px-5 py-2 rounded-xl font-semibold cursor-pointer ${tab === name ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'}`}>
-              {name === 'submissions' ? 'Submissions' : 'Questions'}
-            </button>
-          ))}
-        </div>
+    <div role="tablist" aria-label="Assignment view" className="mt-8 inline-flex rounded-2xl border-2 border-ink bg-brand-50 p-1">
+      {(['submissions', 'questions'] as const).map(name => (
+        <button key={name} role="tab" aria-selected={tab === name} onClick={() => setTab(name)}
+          className={`rounded-xl px-5 py-2 font-bold transition ${tab === name ? 'bg-ink text-white' : 'hover:bg-white'}`}>
+          {name === 'submissions' ? 'Submissions' : 'Questions'}
+        </button>
+      ))}
+    </div>
 
-        {tab === 'submissions' ? (
-          <div role="tabpanel" className="mt-5">
-            {submissions.length === 0 ? <p className="text-slate-500">Nobody has started yet.</p> : (
-              <table className="w-full overflow-hidden rounded-2xl bg-white text-left shadow-sm">
-                <thead className="bg-slate-100 text-sm text-slate-600">
-                  <tr><th className="p-3">Rank</th><th className="p-3">Name</th><th className="p-3">Score</th><th className="p-3">Answered</th><th className="p-3">Status</th></tr>
-                </thead>
-                <tbody>
-                  {submissions.map(s => (
-                    <tr key={s.nickname} className="border-t border-slate-100">
-                      <td className="p-3">{s.rank}</td><td className="p-3 font-medium">{s.nickname}</td><td className="p-3">{s.score}</td>
-                      <td className="p-3">{s.answered}/{s.total}</td><td className="p-3">{s.status === 'finished' ? 'Submitted' : 'In progress'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        ) : (
-          <div role="tabpanel" className="mt-5 flex flex-col items-center">
-            {!reportNow && <p className="text-slate-500 animate-pulse">Loading the report…</p>}
-            {reportNow?.error && <p className="font-bold text-red-500">{reportNow.error}</p>}
-            {reportData && <>
-              <div className="mb-5 flex gap-3">
-                <button onClick={() => downloadCsv(`quizarena-homework-${assignment.code}-standings.csv`, standingsCsv(reportData.players))}
-                  className="px-4 py-2 bg-white text-blue-600 font-semibold rounded-xl shadow cursor-pointer">Download standings CSV</button>
-                <button onClick={() => downloadCsv(`quizarena-homework-${assignment.code}-questions.csv`, questionsCsv(reportData.questions))}
-                  className="px-4 py-2 bg-white text-blue-600 font-semibold rounded-xl shadow cursor-pointer">Download questions CSV</button>
-              </div>
-              <QuestionBars questions={reportData.questions} />
-            </>}
+    {tab === 'submissions' ? (
+      <div role="tabpanel" className="mt-6">
+        {submissions.length === 0 ? <p className="hint text-lg">Nobody has started yet. Send the student link above.</p> : (
+          <div className="panel-flat overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b-2 border-ink/15"><th className="p-3.5">Rank</th><th className="p-3.5">Name</th><th className="p-3.5">Score</th><th className="p-3.5">Answered</th><th className="p-3.5">Status</th></tr>
+              </thead>
+              <tbody>
+                {submissions.map(s => (
+                  <tr key={s.nickname} className="border-t border-ink/10">
+                    <td className="p-3.5 font-display font-extrabold">{s.rank}</td><td className="p-3.5 font-bold">{s.nickname}</td><td className="p-3.5 tabular-nums">{s.score}</td>
+                    <td className="p-3.5 tabular-nums">{s.answered}/{s.total}</td>
+                    <td className="p-3.5"><span className={`chip ${s.status === 'finished' ? 'chip-easy' : 'chip-medium'}`}>{s.status === 'finished' ? 'Submitted' : 'In progress'}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
-    </div>
-  );
+    ) : (
+      <div role="tabpanel" className="mt-6 flex flex-col gap-6">
+        {!reportNow && <p role="status" className="hint animate-pulse-slow">Loading the report…</p>}
+        {reportNow?.error && <p role="alert" className="font-bold text-bad">{reportNow.error}</p>}
+        {reportData && <>
+          <div className="flex flex-wrap gap-3">
+            <button onClick={() => downloadCsv(`quizarena-homework-${assignment.code}-standings.csv`, standingsCsv(reportData.players))} className="btn"><Download size={17} aria-hidden="true" />Download standings CSV</button>
+            <button onClick={() => downloadCsv(`quizarena-homework-${assignment.code}-questions.csv`, questionsCsv(reportData.questions))} className="btn"><Download size={17} aria-hidden="true" />Download questions CSV</button>
+          </div>
+          <QuestionBars questions={reportData.questions} />
+        </>}
+      </div>
+    )}
+  </>);
 };
 
 export default AssignmentPage;

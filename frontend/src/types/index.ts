@@ -44,6 +44,7 @@ export interface TeamAssignment { playerId: number; teamIndex: number }
 export interface QuestionEndPayload {
   questionIndex: number;
   correctOptionIndex: number;
+  explanation: string | null;
   leaderboard: LeaderboardEntry[];
   teams: TeamStanding[];
 }
@@ -69,6 +70,7 @@ export interface ReconciliationPayload {
   myScore: number;
   answerCount: number;
   correctOptionIndex: number | null;
+  explanation: string | null;
   leaderboard: LeaderboardEntry[];
   teamCount: number;
   assignments: TeamAssignment[];
@@ -95,6 +97,7 @@ export interface QuizRow {
   time_limit_seconds: number;
   points: number;
   question_order: number;
+  explanation?: string | null;
   created_at: string;
 }
 
@@ -156,7 +159,8 @@ export interface AnswerReceipt {
 export interface QuizDraft {
   quiz_title: string;
   quiz_difficulty: Quiz['difficulty'];
-  questions: Pick<QuizRow, 'question_text' | 'options' | 'correct_option_index'>[];
+  // `source_snippet` exists only on drafts written from the teacher's material: a passage of it, or null if none was found.
+  questions: (Pick<QuizRow, 'question_text' | 'options' | 'correct_option_index' | 'explanation'> & { source_snippet?: string | null })[];
   points: number;
   time_limit_seconds: number;
 }
@@ -188,6 +192,7 @@ export interface QuizEdit {
   question_text: string;
   options: string[];
   correct_option_index: number;
+  explanation?: string | null; // "" or null clears it; leaving it out keeps the stored one
 }
 
 export interface ReportQuestion {
@@ -212,11 +217,17 @@ export interface ReportPlayer {
   answered: number;
 }
 
+export interface WeakSpotsSummary {
+  bullets: string[];
+  generatedAt: string;
+}
+
 export interface GameReport {
   pin?: string;   // a live game
   code?: string;  // a homework assignment
   questions: ReportQuestion[];
   players: ReportPlayer[];
+  summary?: WeakSpotsSummary | null; // live games only: the AI summary written earlier, if any
 }
 
 // Homework mode

@@ -33,6 +33,7 @@ interface GameState {
 
   //Results
   correctOptionIndex: number | null;
+  explanation: string | null;
   leaderboard: LeaderboardEntry[];
   finalLeaderboard: LeaderboardEntry[];
 
@@ -72,6 +73,7 @@ const initialState = {
   assignments: {} as Record<number, number>,
   teams: [] as TeamStanding[],
   correctOptionIndex: null as number | null,
+  explanation: null as string | null,
   leaderboard: [] as LeaderboardEntry[],
   finalLeaderboard: [] as LeaderboardEntry[],
   myPlayerId: null as number | null,

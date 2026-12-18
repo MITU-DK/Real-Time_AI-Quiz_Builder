@@ -5,9 +5,13 @@ import { downloadCsv, questionsCsv, standingsCsv } from '../services/report';
 import TeamStandings from '../components/shared/TeamStandings';
 import type { GameReport, GameResultEntry, TeamStanding } from '../types';
 import QuestionBars from '../components/host/QuestionBars';
+import WeakSpots from '../components/host/WeakSpots';
 import LeaderboardRow from '../components/shared/LeaderboardRow';
 import Confetti from '../components/shared/Confetti';
 import Podium from '../components/shared/Podium';
+import TeacherHeader from '../components/shared/TeacherHeader';
+import PinTiles from '../components/shared/PinTiles';
+import { ArrowLeft, Download } from 'lucide-react';
 
 
 const PastResultsPage = () => {
@@ -50,105 +54,90 @@ const PastResultsPage = () => {
   const players = current?.players ?? [];
   const teams = current?.teams ?? [];
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <p className="text-slate-500 animate-pulse">Loading results for {pin}...</p>
-      </div>
-    );
-  }
+  const shell = (content: React.ReactNode) => (
+    <div className="min-h-screen">
+      <TeacherHeader>
+        <button onClick={() => navigate('/dashboard')} className="btn btn-quiet"><ArrowLeft size={17} aria-hidden="true" />Back to dashboard</button>
+      </TeacherHeader>
+      <main className="mx-auto max-w-[960px] px-5 py-10 sm:px-8">{content}</main>
+    </div>
+  );
+
+  if (loading) return shell(<p role="status" className="hint animate-pulse-slow py-16 text-center text-lg">Loading results for {pin}…</p>);
 
   if (error) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-8 text-center">
-        <p className="text-red-500 font-bold mb-4">{error}</p>
-        <button
-          onClick={() => navigate('/dashboard')}
-          className="px-6 py-2 bg-slate-200 text-slate-700 font-bold rounded-lg hover:bg-slate-300 transition-colors"
-        >
-          Go to Dashboard
-        </button>
-      </div>
-    );
+    return shell(
+      <div role="alert" className="panel mx-auto max-w-lg p-8 text-center">
+        <p className="mb-4 text-xl font-bold text-bad">{error}</p>
+        <button onClick={() => navigate('/dashboard')} className="btn btn-primary">Go to dashboard</button>
+      </div>);
   }
 
   const ranked = players.filter(player => player.finalRank !== null);
   const unranked = players.filter(player => player.finalRank === null);
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-amber-50 to-orange-50 flex flex-col items-center justify-center p-8 relative overflow-hidden">
-      <Confetti />
-
-      <h2 className="text-4xl font-bold text-slate-800 font-[Outfit] mb-2 animate-fade-in z-10">
-        🏆 Results for PIN: {pin}
-      </h2>
-      <p className="text-slate-500 mb-6 animate-fade-in z-10">Historical Standings</p>
-
-      <div role="tablist" aria-label="Results view" className="flex gap-2 mb-8 z-10">
+  return shell(<>
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="text-4xl font-extrabold sm:text-5xl">Game results</h1>
+        <p className="hint mt-2 flex items-center gap-3 text-lg">PIN <PinTiles value={pin ?? ''} className="text-2xl" /></p>
+      </div>
+      <div role="tablist" aria-label="Results view" className="inline-flex rounded-2xl border-2 border-ink bg-brand-50 p-1">
         {(['standings', 'questions'] as const).map(name => (
-          <button key={name} role="tab" id={`tab-${name}`} aria-selected={tab === name} aria-controls={`panel-${name}`}
-            onClick={() => setTab(name)}
-            className={`px-5 py-2 rounded-xl font-semibold cursor-pointer transition-colors ${tab === name ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'}`}>
+          <button key={name} role="tab" id={`tab-${name}`} aria-selected={tab === name} aria-controls={`panel-${name}`} onClick={() => setTab(name)}
+            className={`rounded-xl px-5 py-2 font-bold transition ${tab === name ? 'bg-ink text-white' : 'hover:bg-white'}`}>
             {name === 'standings' ? 'Standings' : 'Questions'}
           </button>
         ))}
       </div>
-
-      {tab === 'questions' ? (
-        <div role="tabpanel" id="panel-questions" aria-labelledby="tab-questions" className="w-full flex flex-col items-center mb-8">
-          {!shownReport && <p className="text-slate-500 animate-pulse">Loading the report…</p>}
-          {shownReport?.error && <p className="text-red-500 font-bold">{shownReport.error}</p>}
-          {reportData && <>
-            <div className="flex gap-3 mb-6 z-10">
-              <button onClick={() => downloadCsv(`quizarena-${pin}-standings.csv`, standingsCsv(reportData.players))}
-                className="px-4 py-2 bg-white text-blue-600 font-semibold rounded-xl shadow cursor-pointer">Download standings CSV</button>
-              <button onClick={() => downloadCsv(`quizarena-${pin}-questions.csv`, questionsCsv(reportData.questions))}
-                className="px-4 py-2 bg-white text-blue-600 font-semibold rounded-xl shadow cursor-pointer">Download questions CSV</button>
-            </div>
-            <QuestionBars questions={reportData.questions} />
-          </>}
-        </div>
-      ) : (
-      <div role="tabpanel" id="panel-standings" aria-labelledby="tab-standings" className="w-full flex flex-col items-center">
-      <Podium entries={ranked.map(({ playerId, nickname, score, finalRank }) => ({ playerId, nickname, score, rank: finalRank! }))} />
-
-      {/* Rest of the ranked players */}
-      {ranked.some(entry => entry.finalRank! > 3) && (
-        <div className="w-full max-w-lg space-y-2 z-10 mb-8">
-          {ranked.filter(entry => entry.finalRank! > 3).map((entry, i) => (
-            <LeaderboardRow key={entry.playerId} entry={entry} rank={entry.finalRank!} delay={i * 80} />
-          ))}
-        </div>
-      )}
-
-      <div className="mb-8"><TeamStandings teams={teams} /></div>
-
-      {unranked.length > 0 && (
-        <section className="w-full max-w-lg z-10 mb-8" aria-label="Unranked players">
-          <h3 className="text-sm font-semibold text-slate-500 mb-2">Unranked (joined but never entered the game)</h3>
-          <ul className="space-y-2">
-            {unranked.map(player => (
-              <li key={player.playerId} className="flex items-center justify-between rounded-xl border border-slate-200 bg-white/70 px-4 py-3 text-slate-600">
-                <span>{player.nickname}</span><span>{player.score} pts</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      </div>
-      )}
-
-      {/* Back to dashboard */}
-      <div className="mt-4 z-10">
-        <button
-          onClick={() => navigate('/dashboard')}
-          className="px-8 py-3 bg-white text-blue-600 font-bold rounded-xl shadow-lg hover:shadow-xl transition-all cursor-pointer"
-        >
-          Back to Dashboard
-        </button>
-      </div>
     </div>
-  );
+
+    {tab === 'questions' ? (
+      <div role="tabpanel" id="panel-questions" aria-labelledby="tab-questions" className="flex flex-col gap-6">
+        {!shownReport && <p role="status" className="hint animate-pulse-slow">Loading the report…</p>}
+        {shownReport?.error && <p role="alert" className="font-bold text-bad">{shownReport.error}</p>}
+        {reportData && <>
+          <div className="flex flex-wrap gap-3">
+            <button onClick={() => downloadCsv(`quizarena-${pin}-standings.csv`, standingsCsv(reportData.players))} className="btn"><Download size={17} aria-hidden="true" />Download standings CSV</button>
+            <button onClick={() => downloadCsv(`quizarena-${pin}-questions.csv`, questionsCsv(reportData.questions))} className="btn"><Download size={17} aria-hidden="true" />Download questions CSV</button>
+          </div>
+          <WeakSpots pin={pin!} initial={reportData.summary ?? null} />
+          <QuestionBars questions={reportData.questions} />
+        </>}
+      </div>
+    ) : (
+      <div role="tabpanel" id="panel-standings" aria-labelledby="tab-standings">
+        <div className="live on-ink relative flex !min-h-0 flex-col items-center overflow-hidden rounded-[28px] border-[2.5px] border-ink px-5 py-10 shadow-hard">
+          <Confetti />
+          <p className="hint z-10 mb-8 text-lg">Final standings</p>
+          <Podium entries={ranked.map(({ playerId, nickname, score, finalRank }) => ({ playerId, nickname, score, rank: finalRank! }))} />
+
+          {ranked.some(entry => entry.finalRank! > 3) && (
+            <ol className="z-10 mb-8 w-full max-w-xl space-y-2" aria-label="Other players">
+              {ranked.filter(entry => entry.finalRank! > 3).map((entry, i) => (
+                <LeaderboardRow key={entry.playerId} entry={entry} rank={entry.finalRank!} delay={i * 60} />
+              ))}
+            </ol>
+          )}
+          <TeamStandings teams={teams} />
+        </div>
+
+        {unranked.length > 0 && (
+          <section className="mt-8" aria-label="Unranked players">
+            <h2 className="mb-2 text-xl font-extrabold">Unranked</h2>
+            <p className="hint mb-3 text-sm">These players joined but never entered the game.</p>
+            <ul className="panel-flat divide-y-2 divide-ink/10">
+              {unranked.map(player => (
+                <li key={player.playerId} className="flex items-center justify-between px-4 py-3 font-semibold">
+                  <span>{player.nickname}</span><span>{player.score} pts</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    )}
+  </>);
 };
 
 export default PastResultsPage;
