@@ -1,18 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import LibraryCard from '../components/shared/LibraryCard';
+import Logo from '../components/shared/Logo';
 import PublicHeader from '../components/shared/PublicHeader';
 import TryQuestion from '../components/shared/TryQuestion';
+import WaysToPlay from '../components/shared/WaysToPlay';
 import { getLibrary } from '../services/api';
 import { useAuthStore } from '../store/useAuthStore';
 import type { LibraryQuiz } from '../types';
-
-const WAYS = [
-  { name: 'Live, on the big screen', text: 'Players join from their phones with a six-digit PIN. Everyone sees the question at the same moment, and faster right answers score more. Play alone or in teams.' },
-  { name: 'Heist', text: 'A right answer opens one of three chests: points, or a chance to steal from another player. Nobody is safe until the last question.' },
-  { name: 'Homework', text: 'Share one link and set a deadline. Each student plays at their own pace, and a short report shows which questions the class found hard.' },
-  { name: 'Practice', text: 'The questions a student missed come back after 1, 3 and 7 days, until they get them right every time. No account needed.' },
-];
 
 export default function LandingPage() {
   const navigate = useNavigate();
@@ -53,17 +48,7 @@ export default function LandingPage() {
       </div>
 
       <main className="mx-auto max-w-[1200px] px-5 sm:px-8">
-        <section aria-labelledby="ways" className="py-16">
-          <h2 id="ways" className="text-4xl font-extrabold">One quiz, used four ways</h2>
-          <dl className="mt-8 divide-y-2 divide-ink/15 border-y-2 border-ink/15">
-            {WAYS.map(way => (
-              <div key={way.name} className="grid gap-2 py-6 md:grid-cols-[1fr_1.6fr] md:gap-10">
-                <dt className="font-display text-2xl font-bold">{way.name}</dt>
-                <dd className="max-w-[64ch] text-lg">{way.text}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        <WaysToPlay />
 
         {latest.length > 0 && (
           <section aria-labelledby="from-library" className="pb-20">
@@ -75,6 +60,26 @@ export default function LandingPage() {
           </section>
         )}
       </main>
+
+      <footer className="on-ink bg-ink text-white">
+        <div className="mx-auto max-w-[1200px] px-5 py-14 sm:px-8 sm:py-20">
+          <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
+            <h2 className="max-w-[20ch] text-4xl font-extrabold leading-tight sm:text-5xl">Your next lesson could start with a PIN.</h2>
+            <div className="flex flex-wrap gap-3">
+              <Link to={signedIn ? '/dashboard' : '/login?new=1'} className="btn btn-sun btn-big">{signedIn ? 'Open your quizzes' : 'Make your first quiz'}</Link>
+              <Link to="/library" className="btn btn-ghost btn-big">Browse the library</Link>
+            </div>
+          </div>
+          <div className="mt-14 flex flex-wrap items-center justify-between gap-x-8 gap-y-5 border-t-2 border-white/20 pt-7">
+            <Logo onInk />
+            <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 font-semibold">
+              <Link to="/play" className="underline-offset-4 hover:underline">Join a game</Link>
+              <Link to="/practice" className="underline-offset-4 hover:underline">Practise mistakes</Link>
+              <Link to="/library" className="underline-offset-4 hover:underline">Library</Link>
+            </nav>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
