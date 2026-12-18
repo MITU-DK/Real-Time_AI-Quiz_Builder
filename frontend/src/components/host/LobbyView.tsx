@@ -4,7 +4,7 @@
 
 import { useNavigate } from 'react-router-dom';
 import { Monitor, X } from 'lucide-react';
-import type { Player } from '../../types';
+import type { GameMode, Player } from '../../types';
 import { groupByTeam, teamColor, teamName } from '../../services/liveExtras';
 import Logo from '../shared/Logo';
 import PinTiles from '../shared/PinTiles';
@@ -15,15 +15,32 @@ interface LobbyViewProps {
   totalPlayers: number;
   teamCount: number;
   assignments: Record<number, number>;
+  mode: GameMode;
+  onSetMode: (mode: GameMode) => void;
   readOnly: boolean; // the projector view shows the lobby without any controls
   onStart: () => void;
   onSetTeams: (teamCount: number) => void;
   onMovePlayer: (playerId: number, teamIndex: number) => void;
 }
 
-const TEAM_CHOICES = [0, 2, 3, 4];
+const TEAM_CHOICES = [0, 2, 3, 4].map(value => ({ value, name: value === 0 ? 'Off' : String(value) }));
+const MODES: { value: GameMode; name: string }[] = [{ value: 'classic', name: 'Classic' }, { value: 'heist', name: 'Heist' }];
 
-const LobbyView = ({ pin, players, totalPlayers, teamCount, assignments, readOnly, onStart, onSetTeams, onMovePlayer }: LobbyViewProps) => {
+function Choice<T>({ label, choices, value, onChoose }: { label: string; choices: { value: T; name: string }[]; value: T; onChoose: (value: T) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex items-center gap-2">
+      <span className="font-bold">{label}</span>
+      {choices.map(choice => (
+        <button key={choice.name} aria-pressed={value === choice.value} onClick={() => onChoose(choice.value)}
+          className={`min-w-11 rounded-xl border-2 border-white px-3 py-2 font-extrabold transition ${value === choice.value ? 'bg-white text-ink' : 'hover:bg-white/15'}`}>
+          {choice.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const LobbyView = ({ pin, players, totalPlayers, teamCount, assignments, mode, onSetMode, readOnly, onStart, onSetTeams, onMovePlayer }: LobbyViewProps) => {
   const navigate = useNavigate();
   const { teams, unassigned } = groupByTeam(players, assignments, teamCount);
   const joinAddress = `${window.location.host}/play`;
@@ -53,17 +70,14 @@ const LobbyView = ({ pin, players, totalPlayers, teamCount, assignments, readOnl
               {totalPlayers === 0 ? 'Waiting for players' : `${totalPlayers} player${totalPlayers !== 1 ? 's' : ''} in`}
             </h1>
             {!readOnly && (
-              <div role="group" aria-label="Teams" className="flex items-center gap-2">
-                <span className="font-bold">Teams</span>
-                {TEAM_CHOICES.map(choice => (
-                  <button key={choice} aria-pressed={teamCount === choice} onClick={() => onSetTeams(choice)}
-                    className={`min-w-11 rounded-xl border-2 border-white px-3 py-2 font-extrabold transition ${teamCount === choice ? 'bg-white text-ink' : 'hover:bg-white/15'}`}>
-                    {choice === 0 ? 'Off' : choice}
-                  </button>
-                ))}
+              <div className="flex flex-wrap gap-x-8 gap-y-3">
+                <Choice label="Game" choices={MODES} value={mode} onChoose={onSetMode} />
+                <Choice label="Teams" choices={TEAM_CHOICES} value={teamCount} onChoose={onSetTeams} />
               </div>
             )}
           </div>
+
+          {mode === 'heist' && <p className="mt-4 text-lg font-bold text-sun">Heist: every right answer opens a chest with points, or a chance to steal from another player.</p>}
 
           {teamCount === 0 ? (
             <ul className="mt-6 flex flex-wrap gap-3">

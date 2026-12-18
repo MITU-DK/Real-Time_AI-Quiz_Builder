@@ -69,17 +69,19 @@ export interface SyncTimeResponsePayload {
 
 // Server → reconnecting player: their current game state snapshot
 export interface ReconciliationPayload {
-  phase: 'lobby' | 'countdown' | 'question' | 'results' | 'game_over';
+  phase: 'lobby' | 'countdown' | 'question' | 'heist' | 'results' | 'game_over';
   players: { playerId: number; nickname: string }[];
   question: QuestionStartPayload | null;
   myAnswer: PlayerAnswer | null;
-  myCorrect: boolean | null;        // results phase only
+  myCorrect: boolean | null;        // once the round has closed
   myScore: number;
   answerCount: number;
   correctOptionIndex: number | null;
   correctAnswer: (number | string)[] | null;
-  explanation: string | null;       // results phase only
+  explanation: string | null;       // once the round has closed
   leaderboard: LeaderboardEntry[];
+  mode: GameMode;
+  heist: { tDeadline: number; chests: number; finished: number; mine: HeistChest | null; targets: HeistTarget[] } | null;
   teamCount: number;
   assignments: { playerId: number; teamIndex: number }[];
   teams: TeamStanding[];
@@ -116,7 +118,28 @@ export interface QuestionEndPayload {
   explanation: string | null;      // why the answer is right; null when the host wrote none
   leaderboard: LeaderboardEntry[]; // sorted highest score first
   teams: TeamStanding[];           // empty when the game has no teams
+  heist: { tDeadline: number; chests: number } | null; // chests to open before the leaderboard; null in a classic game
 }
+
+// ─── Heist mode
+export type GameMode = 'classic' | 'heist';
+export interface HeistTarget { playerId: number; nickname: string; score: number }
+// A player's own chests. `boxes` stays null until one is picked.
+export interface HeistChest {
+  picked: number | null;
+  boxes: { kind: 'points' | 'steal'; amount: number }[] | null;
+  gained: number;
+  stolen: number;
+  victim: string | null;
+  done: boolean;
+}
+export interface HeistReceipt {
+  status: 'open' | 'closed' | 'refused' | 'empty'; // empty: that player has nothing left, pick another from `targets`
+  chest?: HeistChest;
+  targets?: HeistTarget[];
+  moved?: boolean;                                 // server only: this request finished the chest
+}
+export interface HeistMove { playerId: number; victimId: number | null; amount: number }
 
 // Server → all clients: the entire game is over
 export interface GameOverPayload {
@@ -139,6 +162,9 @@ export interface ClientToServerEvents {
   start_game: (payload: { pin: string }) => void;     // host requests the game to start (backend owns the countdown)
   set_teams: (payload: { pin: string; teamCount: number }) => void;                   // host: 0 = off, else 2–4 teams
   move_player: (payload: { pin: string; playerId: number; teamIndex: number }) => void; // host: lobby only
+  set_mode: (payload: { pin: string; mode: GameMode }) => void;                       // host: lobby only
+  open_chest: (payload: { pin: string; questionIndex: number; box: number }, acknowledge?: (receipt: HeistReceipt) => void) => void;
+  steal_from: (payload: { pin: string; questionIndex: number; playerId: number }, acknowledge?: (receipt: HeistReceipt) => void) => void;
   send_reaction: (payload: { pin: string; emoji: string }) => void; // player sends an emoji to the host screen
   submit_answer: (payload: SubmitAnswerPayload, acknowledge?: (receipt: AnswerReceipt) => void) => void; // player submits their choice
 }
@@ -160,6 +186,9 @@ export interface ServerToClientEvents {
   question_end: (data: QuestionEndPayload) => void;
   game_over: (data: GameOverPayload) => void;
   teams_updated: (data: { teamCount: number; assignments: { playerId: number; teamIndex: number }[] }) => void;
+  mode_updated: (data: { mode: GameMode }) => void;
+  heist_move: (data: { nickname: string; victim: string | null; amount: number; finished: number; chests: number }) => void; // host room only
+  heist_end: (data: { questionIndex: number; leaderboard: LeaderboardEntry[]; teams: TeamStanding[]; moves: HeistMove[] }) => void;
   reaction: (data: { emoji: string; nickname: string }) => void; // host room only
 }
 

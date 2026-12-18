@@ -2,6 +2,7 @@ import pool from '../db/pool';
 import { GameNamespace } from '../types';
 import { loadFinalStandings } from './standings';
 import { endQuestion } from '../socket/handlers/endQuestion';
+import { endHeist } from '../socket/handlers/heist.handler';
 import { advanceToQuestion } from '../socket/handlers/advanceToQuestion';
 import { cleanupGame } from './cleanup.service';
 import { reapAbandonedLobbies } from './lobbyReaper';
@@ -60,6 +61,8 @@ export async function runDueTransitions(namespace: GameNamespace, options: Sched
     try {
       if (phase === 'question') {
         await endQuestion(namespace, pin, id, index);
+      } else if (phase === 'heist') {
+        await endHeist(namespace, pin, id, index);
       } else if (phase === 'final') {
         const final = await loadFinalStandings(id);
         // Delivery is replayable after a crash. Clients replace their final standings.

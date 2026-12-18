@@ -10,6 +10,7 @@ import WaitingView     from '../components/player/WaitingView';
 import BuzzerView      from '../components/player/BuzzerView';
 import LockedView      from '../components/player/LockedView';
 import ResultView      from '../components/player/ResultView';
+import HeistView       from '../components/player/HeistView';
 import LeaderboardView from '../components/player/LeaderboardView';
 import GameOverView    from '../components/player/GameOverView';
 import ReactionBar     from '../components/player/ReactionBar';
@@ -26,6 +27,7 @@ const PlayerGamePage = () => {
     leaderboard,
     finalLeaderboard,
     submitAnswer,
+    mode, heist, haul, openChest, stealFrom,
     timeRemaining,
     wasCorrect,
     correctOptionText,
@@ -52,7 +54,10 @@ const PlayerGamePage = () => {
   let reactions = true;
 
   if (phase === 'idle' || phase === 'lobby') {
-    screen = <WaitingView nickname={myNickname} teamIndex={myTeamIndex} />;
+    screen = <WaitingView nickname={myNickname} teamIndex={myTeamIndex} mode={mode} />;
+  } else if (phase === 'heist' && heist) {
+    screen = <HeistView heist={heist} pending={pending} timeRemaining={timeRemaining} onOpen={openChest} onSteal={stealFrom} />;
+    reactions = !heist.mine || heist.mine.done;
   } else if (phase === 'question' && currentQuestion) {
     if (isLocked) {
       screen = <LockedView myAnswer={myAnswer!} question={currentQuestion} />;
@@ -71,7 +76,7 @@ const PlayerGamePage = () => {
       />
     );
   } else if (phase === 'leaderboard') {
-    screen = <LeaderboardView leaderboard={leaderboard} myPlayerId={myPlayerId} teams={teams} myTeamIndex={myTeamIndex} />;
+    screen = <LeaderboardView leaderboard={leaderboard} myPlayerId={myPlayerId} teams={teams} myTeamIndex={myTeamIndex} haul={haul} />;
   } else if (phase === 'game_over') {
     screen = (
       <GameOverView

@@ -193,6 +193,14 @@ The engine is deep but the product showed one question type, one game and AI-onl
 - **Images** are in PostgreSQL behind `/api/images/:id`, so several backends serve them with no new service. The browser resizes and re-encodes first, which also removes a phone photo's location data.
 - **No partial credit:** right or wrong, like the rest of the game.
 
+### D2 decisions
+
+- **The host picks the game in the lobby:** Classic or Heist. It works with teams; nobody can rob a teammate.
+- **Three closed chests** for every right answer, always the same three in a random order: a quarter of the question's points, half of them, and "steal up to half from a player". The server deals them when the round closes and never sends what is inside before one is picked. A chest not opened in 15 seconds is lost.
+- **One row per theft.** A steal is one record with thief, victim and amount, and a score is always calculated from the records (view `participant_scores`). A theft therefore cannot create or lose points, even if the server stops in the middle.
+- **Nobody goes below zero.** A steal locks the victim's row, and only then reads the balance in a new statement, so it sees every theft that finished while it waited. It takes one victim lock at most, so thefts cannot deadlock. Rejected: a stored running score (two thefts can overwrite each other) and serializable transactions with retries (more code for the same guarantee).
+- **New phase `heist`** between a question and its leaderboard, driven by the same scheduler, so a host who drops out or a backend that crashes does not stop it. It ends two seconds after every chest is finished and is skipped when nobody was right.
+
 ---
 
 ## How we work (anti-drift rules)
@@ -236,7 +244,8 @@ The engine is deep but the product showed one question type, one game and AI-onl
 | C2 Explanations | Done 2026-12-18. Migration 006, generation, review + editor, question_end + reconnect, E2E |
 | C3 Weak-spots summary | Done 2026-12-18. Counts-only prompt, cached per game, lock + limiter, report button, E2E (AI faked in the browser) |
 | D1 Quiz builder | Done 2026-12-18. Migration 007, five question types graded in SQL, versions of played quizzes, images, one-question AI rewrite, builder UI, E2E |
-| D2 to D4 | Planned |
+| D2 Heist mode | Done 2026-12-18. Migration 008, chests and thefts, `heist` phase, score view, race tests, lobby switch, screens, E2E |
+| D3, D4 | Planned |
 
 ## Left to the builder
 

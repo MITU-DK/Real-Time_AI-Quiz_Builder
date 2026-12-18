@@ -4,6 +4,7 @@
 import LobbyView from './LobbyView';
 import QuestionView from './QuestionView';
 import ResultsView from './ResultsView';
+import HeistView from './HeistView';
 import LeaderboardView from './LeaderboardView';
 import GameOverView from './GameOverView';
 import ReactionLayer from '../shared/ReactionLayer';
@@ -13,7 +14,7 @@ type HostGame = ReturnType<typeof useHostGame>;
 
 const HostPhaseView = ({ game, readOnly }: { game: HostGame; readOnly: boolean }) => {
   const { pin, phase, players, totalPlayers, currentQuestion, correctOptionIndex, correctAnswer, leaderboard, finalLeaderboard, countdown,
-    answerCount, timeRemaining, teamCount, assignments, teams, handleStartGame, setTeams, movePlayer } = game;
+    answerCount, timeRemaining, teamCount, assignments, teams, mode, heist, setMode, handleStartGame, setTeams, movePlayer } = game;
 
   let screen;
   if (countdown !== null) {
@@ -28,10 +29,12 @@ const HostPhaseView = ({ game, readOnly }: { game: HostGame; readOnly: boolean }
   } else if (phase === 'idle' || phase === 'lobby') {
     screen = (
       <LobbyView pin={pin ?? ''} players={players} totalPlayers={totalPlayers} teamCount={teamCount} assignments={assignments}
-        readOnly={readOnly} onStart={handleStartGame} onSetTeams={setTeams} onMovePlayer={movePlayer} />
+        readOnly={readOnly} mode={mode} onSetMode={setMode} onStart={handleStartGame} onSetTeams={setTeams} onMovePlayer={movePlayer} />
     );
   } else if (phase === 'question' && currentQuestion) {
     screen = <QuestionView question={currentQuestion} timeRemaining={timeRemaining} answerCount={answerCount} totalPlayers={currentQuestion.playerCount} />;
+  } else if (phase === 'heist' && heist) {
+    screen = <HeistView heist={heist} timeRemaining={timeRemaining} />;
   } else if (phase === 'results' && currentQuestion) {
     screen = <ResultsView question={currentQuestion} correctOptionIndex={correctOptionIndex} correctAnswer={correctAnswer} />;
   } else if (phase === 'leaderboard') {

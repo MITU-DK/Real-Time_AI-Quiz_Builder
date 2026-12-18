@@ -2,7 +2,7 @@
 
 import { create } from 'zustand';
 import { answerPayload } from '../services/answers';
-import type { AnswerKey, AnswerReceipt, GamePhase, Player, PlayerAnswer, LeaderboardEntry, QuestionStartPayload, TeamStanding } from '../types';
+import type { AnswerKey, AnswerReceipt, GamePhase, Player, PlayerAnswer, GameMode, HeistReceipt, HeistState, LeaderboardEntry, QuestionStartPayload, TeamStanding } from '../types';
 import { getSocket } from '../services/socket';
 
 interface GameState {
@@ -33,6 +33,11 @@ interface GameState {
   assignments: Record<number, number>;
   teams: TeamStanding[];
 
+  //Heist
+  mode: GameMode;
+  heist: HeistState | null;
+  haul: string[]; // what the last heist did to this player
+
   //Results
   correctOptionIndex: number | null;
   correctAnswer: AnswerKey;
@@ -53,6 +58,9 @@ interface GameState {
   setMyPlayer: (playerId: number, nickname: string) => void;
   setTeams: (teamCount: number) => void;
   movePlayer: (playerId: number, teamIndex: number) => void;
+  setMode: (mode: GameMode) => void;
+  openChest: (box: number) => void;
+  stealFrom: (playerId: number) => void;
   sendReaction: (emoji: string) => void;
   submitAnswer: (answer: PlayerAnswer) => void;
   resetGame: () => void;
@@ -76,6 +84,9 @@ const initialState = {
   teamCount: 0,
   assignments: {} as Record<number, number>,
   teams: [] as TeamStanding[],
+  mode: 'classic' as GameMode,
+  heist: null as HeistState | null,
+  haul: [] as string[],
   correctOptionIndex: null as number | null,
   correctAnswer: null as AnswerKey,
   explanation: null as string | null,
@@ -123,8 +134,29 @@ export const useGameStore = create<GameState>((set, get) => ({
   // Host controls (the server refuses anyone else and anything after the lobby).
   setTeams: (teamCount) => getSocket().emit('set_teams', { pin: get().pin, teamCount }),
   movePlayer: (playerId, teamIndex) => getSocket().emit('move_player', { pin: get().pin, playerId, teamIndex }),
+  setMode: (mode) => getSocket().emit('set_mode', { pin: get().pin, mode }),
+  openChest: (box) => heistMove((pin, questionIndex, done) => getSocket().timeout(5000).emit('open_chest', { pin, questionIndex, box }, done)),
+  stealFrom: (playerId) => heistMove((pin, questionIndex, done) => getSocket().timeout(5000).emit('steal_from', { pin, questionIndex, playerId }, done)),
   sendReaction: (emoji) => getSocket().emit('send_reaction', { pin: get().pin, emoji }),
 
   resetGame: () => set({ ...initialState }),
 
 }));
+
+// Sends one heist move and shows the server's answer. A late answer, after the heist ended, is ignored: the summary that came
+// with the end already includes the move.
+type Reply = (err: Error | null, receipt?: HeistReceipt) => void;
+function heistMove(send: (pin: string, questionIndex: number, done: Reply) => void) {
+  const { phase, pin, currentQuestion, pending } = useGameStore.getState();
+  if (phase !== 'heist' || !currentQuestion || pending) return;
+  if (!getSocket().connected) { useGameStore.setState({ error: 'Waiting for a connection.' }); return; }
+  const { questionIndex } = currentQuestion;
+  useGameStore.setState({ pending: true, error: '' });
+  send(pin, questionIndex, (err, receipt) => {
+    const now = useGameStore.getState();
+    if (now.phase !== 'heist' || !now.heist || now.currentQuestion?.questionIndex !== questionIndex) return;
+    if (err || !receipt) { useGameStore.setState({ pending: false, error: 'No answer from the server. Try again.' }); return; }
+    const note = receipt.status === 'empty' ? 'They have nothing left. Pick someone else.' : receipt.status === 'refused' ? 'You cannot rob that player.' : '';
+    useGameStore.setState({ pending: false, heist: { ...now.heist, note, mine: receipt.chest ?? now.heist.mine, targets: receipt.targets ?? now.heist.targets } });
+  });
+}

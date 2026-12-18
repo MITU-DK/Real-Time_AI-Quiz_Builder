@@ -11,6 +11,7 @@ const PhaseAnnouncer = () => {
     phase === 'countdown' ? 'The game is about to start.' :
     phase === 'question' ? `Question ${(questionIndex ?? 0) + 1} has started.` :
     phase === 'results' ? 'Time is up. Showing the correct answer.' :
+    phase === 'heist' ? 'The heist has started.' :
     phase === 'leaderboard' ? 'Showing the leaderboard.' :
     phase === 'game_over' ? 'The game is over. Final standings are shown.' : '';
 

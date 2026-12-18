@@ -22,6 +22,9 @@ export const useHostGame = () => {
   const teamCount = useGameStore((s) => s.teamCount);
   const assignments = useGameStore((s) => s.assignments);
   const teams = useGameStore((s) => s.teams);
+  const mode = useGameStore((s) => s.mode);
+  const heist = useGameStore((s) => s.heist);
+  const setMode = useGameStore((s) => s.setMode);
   const setTeams = useGameStore((s) => s.setTeams);
   const movePlayer = useGameStore((s) => s.movePlayer);
   const setPin = useGameStore((s) => s.setPin);
@@ -85,6 +88,7 @@ export const useHostGame = () => {
     teamCount,
     assignments,
     teams,
+    mode, heist, setMode,
     setTeams,
     movePlayer,
     handleStartGame

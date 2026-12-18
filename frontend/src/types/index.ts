@@ -56,6 +56,32 @@ export interface QuestionEndPayload {
   explanation: string | null;
   leaderboard: LeaderboardEntry[];
   teams: TeamStanding[];
+  heist: { tDeadline: number; chests: number } | null; // null in a classic game, or when nobody was right
+}
+
+export type GameMode = 'classic' | 'heist';
+export interface HeistTarget { playerId: number; nickname: string; score: number }
+// A player's own chests. `boxes` stays null until one is picked.
+export interface HeistChest {
+  picked: number | null;
+  boxes: { kind: 'points' | 'steal'; amount: number }[] | null;
+  gained: number;
+  stolen: number;
+  victim: string | null;
+  done: boolean;
+}
+export interface HeistReceipt { status: 'open' | 'closed' | 'refused' | 'empty'; chest?: HeistChest; targets?: HeistTarget[] }
+export interface HeistMove { playerId: number; victimId: number | null; amount: number }
+export interface HeistMovePayload { nickname: string; victim: string | null; amount: number; finished: number; chests: number }
+export interface HeistEndPayload { questionIndex: number; leaderboard: LeaderboardEntry[]; teams: TeamStanding[]; moves: HeistMove[] }
+// What a screen knows about the heist in progress. `mine` is null for the host and for players without a chest.
+export interface HeistState {
+  chests: number;
+  finished: number;
+  mine: HeistChest | null;
+  targets: HeistTarget[];
+  note: string;
+  feed: (HeistMovePayload & { id: number })[];   // host screens, newest first
 }
 
 export interface GameOverPayload {
@@ -72,7 +98,9 @@ export interface SyncTimeResponsePayload {
 
 
 export interface ReconciliationPayload {
-  phase: 'lobby' | 'countdown' | 'question' | 'results' | 'game_over';
+  phase: 'lobby' | 'countdown' | 'question' | 'heist' | 'results' | 'game_over';
+  mode: GameMode;
+  heist: { tDeadline: number; chests: number; finished: number; mine: HeistChest | null; targets: HeistTarget[] } | null;
   players: { playerId: number; nickname: string }[];
   question: QuestionStartPayload | null;
   myAnswer: PlayerAnswer | null;
@@ -154,6 +182,7 @@ export type GamePhase =
   | 'lobby'
   | 'countdown'
   | 'question'
+  | 'heist'
   | 'results'
   | 'leaderboard'
   | 'game_over';

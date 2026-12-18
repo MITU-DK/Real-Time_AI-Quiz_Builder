@@ -14,7 +14,7 @@ export const useSyncTimer = (): number => {
   const clockOffset = useGameStore((s) => s.clockOffset);
   const phase = useGameStore((s) => s.phase);
 
-  const active = phase === 'question' && tDeadline !== 0;
+  const active = (phase === 'question' || phase === 'heist') && tDeadline !== 0;
   const [frame, setFrame] = useState({ deadline: 0, remaining: 0 });
 
   useEffect(() => {
