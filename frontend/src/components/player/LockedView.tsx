@@ -1,35 +1,32 @@
-// Player: LockedView 
-// Shown after the player has tapped an answer. Displays their locked choice
-// and tells them to wait for other players.
+// Player: LockedView
+// Shown after the player has tapped an answer: what they chose, and that the round is waiting for the others.
 
+import { Check } from 'lucide-react';
 import { OPTION_STYLES } from '../../constants/optionStyles';
-import type { QuestionStartPayload } from '../../types';
+import { describeAnswer } from '../../services/answers';
+import type { PlayerAnswer, QuestionStartPayload } from '../../types';
 
 interface LockedViewProps {
-  myAnswer: number;
+  myAnswer: PlayerAnswer;
   question: QuestionStartPayload;
 }
 
 const LockedView = ({ myAnswer, question }: LockedViewProps) => {
-  const style = OPTION_STYLES[myAnswer];
-
+  const style = typeof myAnswer === 'number' ? OPTION_STYLES[myAnswer] : null;
+  const text = describeAnswer(question.type, question.options, myAnswer);
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-slate-50 to-blue-50 p-6">
-      <div className="animate-fade-in text-center">
-        <div className="w-20 h-20 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-4">
-          <span className="text-4xl">✓</span>
-        </div>
-        <h2 className="text-xl font-bold text-slate-800 font-[Outfit]">Answer Locked!</h2>
-        <p className="text-slate-400 mt-2">Waiting for other players…</p>
-
-        <div className="mt-6 px-6 py-4 bg-white rounded-xl border border-slate-100 shadow-sm">
-          <p className="text-sm text-slate-500 mb-2">Your answer</p>
-          <div className={`inline-flex items-center gap-3 px-5 py-3 rounded-xl text-white shadow-md ${style.bg}`}>
-            <span className="text-xl opacity-80">{style.label}</span>
-            <span className="font-medium text-left leading-tight">{question.options[myAnswer]}</span>
-          </div>
-        </div>
+    <div className="live on-ink flex flex-col items-center justify-center gap-6 p-6 text-center">
+      <span className="grid h-20 w-20 place-items-center rounded-full bg-sun text-ink"><Check size={44} strokeWidth={4} aria-hidden="true" /></span>
+      <div>
+        <h2 className="text-4xl font-extrabold">Answer Locked!</h2>
+        <p className="hint mt-2 text-lg">Waiting for the others…</p>
       </div>
+      {style ? (
+        <div className={`answer ${style.cls} max-w-sm`} aria-label={`Your answer: ${style.label}`}>
+          <span className="answer-key">{style.label}</span>
+          <span>{text}</span>
+        </div>
+      ) : <p className="max-w-sm rounded-[20px] border-[3px] border-white px-5 py-4 text-xl font-bold"><span className="sr-only">Your answer: </span>{text}</p>}
     </div>
   );
 };

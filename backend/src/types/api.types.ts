@@ -1,3 +1,5 @@
+import type { TeamStanding } from './socket.types';
+import type { QuestionType } from '../schemas/quizValidation';
 import { QuizRow, QuestionRow } from './db.types';
 
 // ─── API Request Body Types ───────────────────────────────────────────────────
@@ -15,10 +17,14 @@ export interface LoginRequestBody {
 
 export interface CreateQuestionInput {
   question_text: string;
-  options: [string, string, string, string]; // Exactly 4 options
-  correct_option_index: 0 | 1 | 2 | 3;
+  type?: QuestionType;            // "single" when left out
+  options: string[];
+  correct_option_index?: number;  // single, true_false
+  answer?: (number | string)[];   // multi, order, text
+  image_id?: string | null;
   time_limit_seconds?: 10 | 20 | 30;
   points?: 100 | 200 | 500 | 1000;
+  explanation?: string | null; // up to 500 characters; empty means none
 }
 
 export interface CreateQuizRequestBody {
@@ -37,6 +43,7 @@ export interface QuizWithQuestions extends QuizRow {
 
 // One player's final result returned by GET /api/game/:pin/results
 export interface GameResultEntry {
+  teamIndex: number | null;
   playerId: number;
   nickname: string;
   score: number;
@@ -48,6 +55,7 @@ export interface GameResultsResponse {
   pin: string;
   status: string;
   players: GameResultEntry[];
+  teams: TeamStanding[];
 }
 
 // ─── Auth Types ───────────────────────────────────────────────────────────────

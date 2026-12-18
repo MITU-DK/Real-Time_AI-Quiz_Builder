@@ -1,20 +1,22 @@
+import { logger } from '../../services/logger';
 import { Request, Response } from "express";
 import pool from "../../db/pool";
+import { parseId } from "../../schemas/params";
 import { QuizRow, QuestionRow, QuizWithQuestions } from "../../types";
 
 export const getQuizById = async (req: Request, res: Response): Promise<void> => {
 
-  const quizId = parseInt(req.params.id, 10);
+  const quizId = parseId(req.params.id);
   const hostId = req.user!.userId;
 
-  if (isNaN(quizId)) {
+  if (quizId === null) {
     res.status(400).json({ error: "Invalid quiz ID." });
     return;
   }
 
   try {
     const quizResult = await pool.query<QuizRow>(
-      "SELECT * FROM quizzes WHERE id = $1 AND host_id = $2", [quizId, hostId]);
+      "SELECT * FROM quizzes WHERE id = $1 AND host_id = $2 AND archived_at IS NULL", [quizId, hostId]);
 
     if (quizResult.rowCount === 0) {
       res.status(404).json({ error: "Quiz not found." });
@@ -31,7 +33,7 @@ export const getQuizById = async (req: Request, res: Response): Promise<void> =>
     res.status(200).json(response);
   }
   catch (error) {
-    console.error("[Quiz] Get by ID error:", error);
+    logger.error('quiz_get_failed', { err: error });
     res.status(500).json({ error: "Internal server error." });
   }
 };

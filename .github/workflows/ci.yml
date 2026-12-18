@@ -1,0 +1,181 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: quiz
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: quiz
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U quiz" --health-interval 2s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 3s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      JWT_SECRET: ci-only-secret-ci-only-secret-0000
+      QUIZ_TEST_DATABASE_URL: postgres://quiz:ci-only@localhost:5432/quiz
+      QUIZ_TEST_REDIS_PORT: "6379"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: Tests (integration tests run against the service containers)
+        run: npm test
+      - name: Migrations apply to an empty database and are repeatable
+        env:
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: "5432"
+          POSTGRES_USER: quiz
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: quiz
+        run: |
+          node dist/db/migrate.js
+          node dist/db/migrate.js
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  # A real browser plays a whole game (host plus two players) against the real backend, database and Redis.
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: quiz
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: quiz
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U quiz" --health-interval 2s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 3s --health-retries 20
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: quiz
+      POSTGRES_PASSWORD: ci-only
+      POSTGRES_DB: quiz
+      REDIS_HOST: localhost
+      REDIS_PORT: "6379"
+      JWT_SECRET: ci-only-secret-ci-only-secret-0000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and migrate the backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+          node dist/db/migrate.js
+      - name: Install the frontend and the test runner
+        run: |
+          npm ci --prefix frontend
+          npm ci --prefix e2e
+          npx --prefix e2e playwright install --with-deps chromium
+      - name: Play a full game in the browser
+        working-directory: e2e
+        run: npx playwright test
+      - name: Keep the Playwright report when the test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7
+
+  # The images and the server setup of deploy/aws, with HTTPS (Caddy signs its own certificate for localhost).
+  deploy:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm] # the AWS server in the guide has an Arm processor
+    runs-on: ${{ matrix.runner }}
+    env:
+      COMPOSE_FILE: docker-compose.yml:deploy/aws/docker-compose.yml:/tmp/ports.yml
+      SITE_ADDRESS: localhost
+      PUBLIC_URL: https://localhost:8443
+      POSTGRES_PASSWORD: ci-only
+      REDIS_PASSWORD: ci-only
+      JWT_SECRET: ci-only-secret-ci-only-secret-0000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: shellcheck deploy/aws/*.sh
+        if: matrix.runner == 'ubuntu-latest'
+      - name: Use port 8443, because GitHub's machine already uses 443
+        run: |
+          echo 'services: { caddy: { ports: !override ["127.0.0.1:8443:443"] } }' > /tmp/ports.yml
+      - name: Build the images and start the site
+        run: docker compose up -d --build --wait
+      - name: Play a full game through HTTPS
+        working-directory: e2e
+        env:
+          E2E_BASE_URL: https://localhost:8443
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test full-game
+      - name: A backup can be restored
+        env:
+          BACKUP_DIR: /tmp/backups
+        run: |
+          count() { docker compose exec -T postgres psql -U quiz -d quiz -Atc 'SELECT count(*) FROM responses'; }
+          before="$(count)"
+          bash deploy/aws/backup.sh
+          docker compose exec -T postgres psql -U quiz -d quiz -c 'DELETE FROM quizzes'
+          echo yes | bash deploy/aws/restore.sh /tmp/backups/*.dump
+          test "$before" -gt 0 && test "$(count)" = "$before"
+      - name: Show the logs when something failed
+        if: failure()
+        run: docker compose logs --tail 100

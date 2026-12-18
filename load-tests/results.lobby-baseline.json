@@ -1,4 +1,5 @@
 {
+  "note": "Historical lobby-join measurement from the previous harness (before the counting and acknowledgement fixes). Re-run load-test.js to produce comparable numbers.",
   "timestamp": "2026-10-01T08:12:07.188Z",
   "config": {
     "target": "http://localhost:3001",

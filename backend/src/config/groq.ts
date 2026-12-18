@@ -1,3 +1,4 @@
+import { logger } from '../services/logger';
 import Groq from 'groq-sdk';
 import dotenv from 'dotenv';
 
@@ -6,7 +7,7 @@ dotenv.config();
 const apiKey = process.env.GROQ_API_KEY;
 
 if (!apiKey) {
-  console.warn('WARNING: GROQ_API_KEY is not defined in the environment variables.');
+  logger.warn('groq_api_key_missing');
 }
 
 export const groq = new Groq({

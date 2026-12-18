@@ -12,7 +12,7 @@ export const quizJsonSchema = {
     },
     time_limit_seconds: {
       type: "integer",
-      enum: [10, 20, 30, 45, 60],
+      enum: [10, 20, 30],
       description: "Time limit per question in seconds"
     },
     points: {

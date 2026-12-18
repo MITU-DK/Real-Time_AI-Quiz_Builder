@@ -1,0 +1,908 @@
+openapi: 3.0.3
+info:
+  title: Quizmat API
+  version: 1.0.0
+  description: |
+    REST API for the Quizmat host dashboard. Live gameplay (joining, questions, answers, leaderboard) uses
+    Socket.IO on the `/game` namespace and is not described here.
+
+    Every error response has the shape `{ "error": "message" }`. Sign in with `POST /api/auth/login`, then send the
+    returned token as `Authorization: Bearer <token>`.
+servers:
+  - url: /
+tags:
+  - name: Auth
+  - name: Quizzes
+  - name: Jobs
+  - name: Games
+  - name: Homework
+  - name: Practice
+  - name: Library
+  - name: Operations
+paths:
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Create a host account
+      description: Limited to 30 registrations per hour per IP address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, display_name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8, description: At most 72 bytes. }
+                display_name: { type: string, maxLength: 100 }
+      responses:
+        '201': { description: Account created, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { description: An account with this email already exists, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in
+      description: Failed attempts are limited per account and per IP address (15-minute window).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200': { description: Signed in, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: Wrong email or password, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: The signed-in host
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: The host, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/quizzes/generate:
+    post:
+      tags: [Quizzes]
+      summary: Start generating a quiz draft with AI
+      description: |
+        Queues a background job and returns at once. Poll `GET /api/jobs/{id}` until it is `done`.
+        A host can have one generation running; a second request returns `409` with the running job's id.
+        Limited to 5 requests per 5 minutes per IP address.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [topic, difficulty]
+              properties:
+                topic: { type: string, maxLength: 255 }
+                difficulty: { $ref: '#/components/schemas/Difficulty' }
+                numQuestions: { type: integer, minimum: 1, maximum: 20, default: 5 }
+      responses:
+        '202': { description: Job queued, content: { application/json: { schema: { type: object, required: [jobId], properties: { jobId: { type: string } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: A generation is already running for this host
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { error: { type: string }, jobId: { type: string } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/quizzes/generate-from-material:
+    post:
+      tags: [Quizzes]
+      summary: Start generating a quiz draft from your own material
+      description: |
+        Send a PDF or text file (`file`) **or** pasted text (`text`), as `multipart/form-data`. Files can be at most
+        5 MB and 30 pages; the text must have at least 100 and at most 100 000 characters. The type is decided by the
+        file's content, not its name. Uploads are held in memory only and are not kept: the text is removed from the job
+        as soon as it ends. Each question in the finished draft has a `source_snippet`, a passage of the material that
+        really appears in it, or `null` when the model's quote could not be found.
+        Uses the same queue, one-job-per-host rule and rate limit as `POST /api/quizzes/generate`; poll
+        `GET /api/jobs/{id}` for the draft.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [difficulty]
+              properties:
+                file: { type: string, format: binary, description: A PDF, .txt or .md file. Send this or `text`. }
+                text: { type: string, description: Pasted material. Send this or `file`. }
+                difficulty: { $ref: '#/components/schemas/Difficulty' }
+                numQuestions: { type: string, pattern: '^[0-9]{1,2}$', description: 1 to 20, default: '5' }
+      responses:
+        '202': { description: Job queued, content: { application/json: { schema: { type: object, required: [jobId], properties: { jobId: { type: string } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: A generation is already running for this host
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { error: { type: string }, jobId: { type: string } }
+        '413': { description: The file is larger than 5 MB, content: { application/json: { schema: { type: object, properties: { error: { type: string } } } } } }
+        '422':
+          description: The material cannot be used (scanned or empty PDF, too many pages, too long, too short, unreadable or unsupported file)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: { type: string }
+                  code: { type: string, enum: [no_text, too_many_pages, too_long, unreadable, unsupported] }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/quizzes:
+    get:
+      tags: [Quizzes]
+      summary: List the host's quizzes (newest first)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: The `nextCursor` of the previous page., schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: One page of quizzes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quizzes: { type: array, items: { $ref: '#/components/schemas/Quiz' } }
+                  total: { type: integer }
+                  nextCursor: { type: integer, nullable: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Quizzes]
+      summary: Save a quiz
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, topic, difficulty, questions]
+              properties:
+                title: { type: string, maxLength: 255 }
+                topic: { type: string, maxLength: 255 }
+                difficulty: { $ref: '#/components/schemas/Difficulty' }
+                questions: { type: array, minItems: 1, maxItems: 20, items: { $ref: '#/components/schemas/QuestionInput' } }
+      responses:
+        '201':
+          description: Quiz saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { message: { type: string }, quiz: { $ref: '#/components/schemas/Quiz' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/quizzes/regenerate-question:
+    post:
+      tags: [Quizzes]
+      summary: Ask the AI to rewrite one multiple choice question
+      description: Nothing is stored; the new question is returned for review. At most 20 requests per 5 minutes per address.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [topic, difficulty, question]
+              properties:
+                topic: { type: string, maxLength: 255 }
+                difficulty: { $ref: '#/components/schemas/Difficulty' }
+                question: { $ref: '#/components/schemas/QuestionInput' }
+                avoid: { type: array, maxItems: 20, items: { type: string }, description: The other questions of the quiz, so none is repeated. }
+      responses:
+        '200': { description: The new question, content: { application/json: { schema: { type: object, properties: { question: { $ref: '#/components/schemas/QuestionInput' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { description: The AI could not write a question, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/quizzes/{id}/publication:
+    put:
+      tags: [Library]
+      summary: Publish a quiz in the public library, or take it back
+      description: Publishing shows the questions and the author's display name to anyone, without the answers. Copies others already made are not affected by taking it back.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [published], properties: { published: { type: boolean } } } } }
+      responses:
+        '200': { description: The new state, content: { application/json: { schema: { type: object, properties: { published_at: { type: string, format: date-time, nullable: true } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/practice:
+    post:
+      tags: [Practice]
+      summary: Put the mistakes of a finished game or homework on a practice list
+      description: Every question the student got wrong or did not answer. It makes a list when no X-Practice-Token header names one. A question already on the list keeps its progress unless the mistake is newer.
+      parameters:
+        - { name: X-Practice-Token, in: header, required: false, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, code, token, day]
+              properties:
+                from: { type: string, enum: [homework, game] }
+                code: { type: string, description: The homework code or the game PIN. }
+                token: { type: string, description: The attempt token or the player's resume token. }
+                day: { type: string, format: date, description: The student's own date. Only today somewhere on Earth is accepted. }
+      responses:
+        '200': { description: Nothing was added, content: { application/json: { schema: { $ref: '#/components/schemas/PracticeAdded' } } } }
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/PracticeAdded' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { description: Not finished or not theirs, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    get:
+      tags: [Practice]
+      summary: The practice list on a day, with the next question
+      security: [{ practiceToken: [] }]
+      parameters:
+        - { name: day, in: query, required: true, schema: { type: string, format: date, description: The student's own date. Only today somewhere on Earth is accepted. } }
+      responses:
+        '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/PracticeState' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Practice]
+      summary: Delete the practice list
+      security: [{ practiceToken: [] }]
+      responses:
+        '200': { description: Deleted, content: { application/json: { schema: { type: object, properties: { message: { type: string } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/practice/answer:
+    post:
+      tags: [Practice]
+      summary: Answer a question that is due
+      description: A right answer brings it back after 3 days, then after 7, then not at all. A wrong one brings it back the next day.
+      security: [{ practiceToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cardId, day]
+              description: Send exactly one of selectedOptionIndex and answer.
+              properties:
+                cardId: { type: integer }
+                day: { type: string, format: date, description: The student's own date. Only today somewhere on Earth is accepted. }
+                selectedOptionIndex: { type: integer, minimum: 0, maximum: 3 }
+                answer: { oneOf: [{ type: array, items: { type: integer } }, { type: string, maxLength: 100 }] }
+      responses:
+        '200':
+          description: Graded, or not_due when the question was already answered today
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [accepted, not_due] }
+                  correct: { type: boolean }
+                  correctOptionIndex: { type: integer, nullable: true }
+                  correctAnswer: { type: array, nullable: true, items: { oneOf: [{ type: integer }, { type: string }] } }
+                  explanation: { type: string, nullable: true }
+                  nextDay: { type: string, format: date, nullable: true, description: Null when the question is learned. }
+                  state: { $ref: '#/components/schemas/PracticeState' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/library:
+    get:
+      tags: [Library]
+      summary: Browse and search published quizzes
+      description: Public. Newest first. A search matches the start of words in the title and topic, all of them, with title matches first.
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: difficulty, in: query, schema: { $ref: '#/components/schemas/Difficulty' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 48, default: 24 } }
+        - { name: cursor, in: query, schema: { type: string }, description: nextCursor of the previous page. }
+      responses:
+        '200': { description: One page, content: { application/json: { schema: { type: object, properties: { quizzes: { type: array, items: { $ref: '#/components/schemas/LibraryQuiz' } }, nextCursor: { type: string, nullable: true } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/library/{id}:
+    get:
+      tags: [Library]
+      summary: One published quiz, without its answers
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: The quiz and its questions. No answer or explanation is included., content: { application/json: { schema: { $ref: '#/components/schemas/LibraryQuiz' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/library/{id}/copy:
+    post:
+      tags: [Library]
+      summary: Copy a published quiz, with its answers, into your own quizzes
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '201': { description: The copy, content: { application/json: { schema: { type: object, properties: { quiz: { $ref: '#/components/schemas/Quiz' } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/quizzes/{id}/duplicate:
+    post:
+      tags: [Quizzes]
+      summary: Copy a quiz within the library
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '201': { description: The copy, content: { application/json: { schema: { type: object, properties: { quiz: { $ref: '#/components/schemas/Quiz' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/images:
+    post:
+      tags: [Quizzes]
+      summary: Upload a question picture
+      description: PNG, JPEG or WebP, at most 2 MB. The type is read from the file's bytes. A picture that no quiz uses is deleted after a week.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [image], properties: { image: { type: string, format: binary } } }
+      responses:
+        '201': { description: Stored, content: { application/json: { schema: { type: object, properties: { id: { type: string, format: uuid } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: The host has 500 pictures already, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '413': { description: Larger than 2 MB, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '415': { description: Not a PNG, JPEG or WebP picture, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/images/{id}:
+    get:
+      tags: [Quizzes]
+      summary: A question picture
+      description: Public, because players have no account. The id is random and always names the same bytes, so it is cached for a year.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The picture, content: { image/*: { schema: { type: string, format: binary } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/quizzes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [Quizzes]
+      summary: One quiz with its questions
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: The quiz, content: { application/json: { schema: { $ref: '#/components/schemas/Quiz' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Quizzes]
+      summary: Replace a quiz's title and questions
+      description: >-
+        The submitted list, in its order, becomes the quiz. A question sent with its id keeps the fields it does not mention.
+        Questions get new ids when anything changed. If the quiz was played or assigned, those games keep an archived copy of
+        the old questions, so past reports do not change. Not allowed while a game is in progress or homework is open.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, questions]
+              properties:
+                title: { type: string }
+                topic: { type: string, maxLength: 255 }
+                difficulty: { $ref: '#/components/schemas/Difficulty' }
+                questions: { type: array, minItems: 1, maxItems: 20, items: { $ref: '#/components/schemas/QuestionEdit' } }
+      responses:
+        '200': { description: The updated quiz, content: { application/json: { schema: { $ref: '#/components/schemas/Quiz' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: A game of this quiz is in progress, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    delete:
+      tags: [Quizzes]
+      summary: Archive a quiz
+      description: The quiz disappears from the list; past game results are kept.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Archived, content: { application/json: { schema: { type: object, properties: { message: { type: string } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/jobs/{id}:
+    get:
+      tags: [Jobs]
+      summary: Status of a quiz generation job
+      description: Only the host who started the job can read it; anyone else gets `404`. Results are kept for one hour.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Job status, content: { application/json: { schema: { $ref: '#/components/schemas/Job' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/game/host:
+    post:
+      tags: [Games]
+      summary: Open a lobby for a quiz
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [quizId], properties: { quizId: { type: integer, minimum: 1 } } }
+      responses:
+        '201': { description: Lobby created, content: { application/json: { schema: { type: object, properties: { message: { type: string }, pin: { type: string, example: '123456' }, sessionId: { type: integer } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/game/sessions:
+    get:
+      tags: [Games]
+      summary: The host's started games (newest first)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: quizId, in: query, description: Only games of this quiz., schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: One page of games
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessions: { type: array, items: { $ref: '#/components/schemas/SessionSummary' } }
+                  nextCursor: { type: integer, nullable: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/game/{pin}/results:
+    get:
+      tags: [Games]
+      summary: Final standings of a finished game
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pin, in: path, required: true, schema: { type: string, pattern: '^[0-9]{6}$' } }
+      responses:
+        '200': { description: Standings, content: { application/json: { schema: { $ref: '#/components/schemas/GameResults' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: The game has not finished yet, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/game/{pin}/report:
+    get:
+      tags: [Games]
+      summary: Plain-count report of a finished game
+      description: Per question the number answered, percent correct, average answer time, how often each option was chosen and the most chosen wrong option; per player the correct answers and score. Counts only, nothing estimated.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pin, in: path, required: true, schema: { type: string, pattern: '^[0-9]{6}$' } }
+      responses:
+        '200': { description: The report, content: { application/json: { schema: { $ref: '#/components/schemas/GameReport' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: The game has not finished yet, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/game/{pin}/summary:
+    post:
+      tags: [Games]
+      summary: Write (or fetch) an AI summary of what the class struggled with
+      description: |
+        For a finished game of the logged-in host. The AI receives only the question text and plain counts per question
+        (answered, correct, how many picked each option, which option was correct), never a nickname or other player data,
+        and returns three short bullet points. The first call writes and stores them; later calls return the stored ones
+        (`cached: true`) until `regenerate` is `true`. One summary is written at a time per game. Limited to 10 requests
+        per 5 minutes per IP address.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pin, in: path, required: true, schema: { type: string, pattern: '^[0-9]{6}$' } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { regenerate: { type: boolean, default: false } } }
+      responses:
+        '200':
+          description: The summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bullets, generatedAt, cached]
+                properties:
+                  bullets: { type: array, items: { type: string }, minItems: 3, maxItems: 3 }
+                  generatedAt: { type: string, format: date-time }
+                  cached: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: The game has not finished, or a summary is already being written, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: Nobody answered any question, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { description: The AI provider could not write the summary; any earlier summary is kept, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/a/{code}:
+    get:
+      tags: [Homework]
+      summary: Public information about an assignment
+      description: What a student sees before entering a name. No account is needed.
+      parameters:
+        - { $ref: '#/components/parameters/AssignmentCode' }
+      responses:
+        '200': { description: The assignment, content: { application/json: { schema: { $ref: '#/components/schemas/AssignmentInfo' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/a/{code}/start:
+    post:
+      tags: [Homework]
+      summary: Start an attempt
+      description: One attempt per name per assignment (names compare case-insensitively). Returns an attempt token, shown once; only its hash is stored. New attempts are refused after the deadline.
+      parameters:
+        - { $ref: '#/components/parameters/AssignmentCode' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [nickname], properties: { nickname: { type: string, minLength: 1, maxLength: 50 } } } } }
+      responses:
+        '201': { description: Started, content: { application/json: { schema: { type: object, properties: { attemptToken: { type: string }, state: { $ref: '#/components/schemas/AttemptState' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: That name is already taken, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '410': { description: The deadline has passed, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/a/{code}/attempt:
+    get:
+      tags: [Homework]
+      summary: Current state of the attempt (also how a refresh resumes)
+      description: The server stamps a question's start the first time it is served and never resets it, so refreshing cannot extend the timer.
+      security: [{ attemptToken: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/AssignmentCode' }
+      responses:
+        '200': { description: State, content: { application/json: { schema: { $ref: '#/components/schemas/AttemptState' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/a/{code}/answer:
+    post:
+      tags: [Homework]
+      summary: Answer the current question
+      description: "`accepted` scores like a live game and reveals the correct option. `late` means the question timer ran out: nothing is stored and the attempt moves on. `duplicate` and `wrong_question` change nothing."
+      security: [{ attemptToken: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/AssignmentCode' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [questionIndex], description: 'Send selectedOptionIndex for single and true_false questions, answer for the other types.', properties: { questionIndex: { type: integer, minimum: 0 }, selectedOptionIndex: { type: integer, minimum: 0, maximum: 3 }, answer: { oneOf: [{ type: array, items: { type: integer } }, { type: string, maxLength: 100 }] } } } } }
+      responses:
+        '200': { description: Outcome, content: { application/json: { schema: { $ref: '#/components/schemas/AttemptAnswerResult' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/assignments:
+    post:
+      tags: [Homework]
+      summary: Assign a quiz as homework
+      description: The deadline must be in the future and within 90 days, and the quiz must have questions. Returns an 8-character code; students open `/a/<code>`.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [quizId, deadline], properties: { quizId: { type: integer }, deadline: { type: string, format: date-time } } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, properties: { id: { type: integer }, code: { type: string }, deadline: { type: string, format: date-time } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    get:
+      tags: [Homework]
+      summary: The host's assignments, newest first
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: The assignments, content: { application/json: { schema: { type: object, properties: { assignments: { type: array, items: { type: object, properties: { id: { type: integer }, code: { type: string }, quizTitle: { type: string }, deadline: { type: string, format: date-time }, open: { type: boolean }, attempts: { type: integer }, finished: { type: integer } } } } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/assignments/{id}/submissions:
+    get:
+      tags: [Homework]
+      summary: Leaderboard of an assignment
+      description: Ranked by score, then the earlier finish. Includes attempts still in progress.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Submissions, content: { application/json: { schema: { type: object, properties: { assignment: { type: object }, submissions: { type: array, items: { type: object, properties: { rank: { type: integer }, nickname: { type: string }, score: { type: integer }, answered: { type: integer }, total: { type: integer }, status: { type: string, enum: [in_progress, finished] } } } } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/assignments/{id}/report:
+    get:
+      tags: [Homework]
+      summary: Plain-count report of an assignment
+      description: The same numbers as a live game's report (`GameReport`), with `code` in place of `pin`.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: The report, content: { application/json: { schema: { $ref: '#/components/schemas/GameReport' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /health:
+    get:
+      tags: [Operations]
+      summary: Liveness
+      description: The process is serving HTTP. Says nothing about PostgreSQL or Redis. `instance` names the serving process.
+      responses:
+        '200': { description: Alive, content: { application/json: { schema: { type: object, properties: { status: { type: string, example: ok }, timestamp: { type: string, format: date-time }, instance: { type: string } } } } } }
+  /ready:
+    get:
+      tags: [Operations]
+      summary: Readiness
+      description: '`200` only when both PostgreSQL and Redis answer within two seconds, otherwise `503`. Route traffic on this endpoint.'
+      responses:
+        '200': { description: Ready, content: { application/json: { schema: { $ref: '#/components/schemas/Readiness' } } } }
+        '503': { description: A dependency is down, content: { application/json: { schema: { $ref: '#/components/schemas/Readiness' } } } }
+  /metrics:
+    get:
+      tags: [Operations]
+      summary: Operational counters (JSON)
+      description: Disabled (`404`) unless `METRICS_TOKEN` is set; then requires that token as a bearer token.
+      security: [{ metricsToken: [] }]
+      responses:
+        '200': { description: Counters, gauges and timings, content: { application/json: { schema: { type: object, properties: { counters: { type: object, additionalProperties: { type: number } }, gauges: { type: object, additionalProperties: { type: number } }, timings: { type: object } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /metrics/prometheus:
+    get:
+      tags: [Operations]
+      summary: Operational counters (Prometheus text format)
+      description: Same data and same token as `/metrics`, for a Prometheus scraper.
+      security: [{ metricsToken: [] }]
+      responses:
+        '200': { description: Prometheus text exposition format, content: { text/plain: { schema: { type: string } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  parameters:
+    AssignmentCode: { name: code, in: path, required: true, schema: { type: string, pattern: '^[A-Z2-9]{8}$' } }
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    metricsToken: { type: http, scheme: bearer, description: The value of METRICS_TOKEN. }
+    practiceToken: { type: apiKey, in: header, name: X-Practice-Token, description: Returned when the first mistakes are collected. }
+    attemptToken: { type: apiKey, in: header, name: X-Attempt-Token, description: Returned once by the start call. }
+  responses:
+    BadRequest: { description: The request is invalid, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Unauthorized: { description: No or wrong credential, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: Invalid or expired token, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: Not found (or not yours), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    TooManyRequests: { description: Rate limit reached, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    AssignmentInfo: { type: object, properties: { title: { type: string }, deadline: { type: string, format: date-time }, open: { type: boolean }, questionCount: { type: integer } } }
+    AttemptState:
+      type: object
+      properties:
+        nickname: { type: string }
+        score: { type: integer }
+        answered: { type: integer }
+        total: { type: integer }
+        phase: { type: string, enum: [question, finished] }
+        question:
+          type: object
+          description: Present while phase is question. Never contains the correct answer.
+          properties: { index: { type: integer }, type: { $ref: '#/components/schemas/QuestionType' }, imageId: { type: string, format: uuid, nullable: true }, text: { type: string }, options: { type: array, items: { type: string } }, timeLimitSeconds: { type: integer }, msLeft: { type: integer } }
+    AttemptAnswerResult:
+      type: object
+      properties:
+        status: { type: string, enum: [accepted, late, duplicate, wrong_question] }
+        correct: { type: boolean }
+        correctOptionIndex: { type: integer, nullable: true }
+        correctAnswer: { type: array, nullable: true, items: { oneOf: [{ type: integer }, { type: string }] } }
+        pointsAwarded: { type: integer }
+        state: { $ref: '#/components/schemas/AttemptState' }
+    Error: { type: object, required: [error], properties: { error: { type: string } } }
+    Difficulty: { type: string, enum: [easy, medium, hard] }
+    User:
+      type: object
+      properties: { id: { type: integer }, email: { type: string }, display_name: { type: string } }
+    AuthResponse:
+      type: object
+      properties: { token: { type: string }, user: { $ref: '#/components/schemas/User' } }
+    PracticeAdded:
+      type: object
+      properties:
+        practiceToken: { type: string, nullable: true, description: Null when there is no list and nothing to practise. }
+        mistakes: { type: integer }
+        added: { type: integer }
+    PracticeState:
+      type: object
+      properties:
+        due: { type: integer }
+        learned: { type: integer }
+        total: { type: integer }
+        next: { type: object, nullable: true, description: The next day with questions., properties: { day: { type: string, format: date }, count: { type: integer } } }
+        card:
+          type: object
+          nullable: true
+          description: The next question that is due. Never contains the correct answer.
+          properties: { id: { type: integer }, step: { type: integer, minimum: 0, maximum: 2 }, type: { $ref: '#/components/schemas/QuestionType' }, text: { type: string }, options: { type: array, items: { type: string } }, imageId: { type: string, format: uuid, nullable: true } }
+    LibraryQuiz:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        topic: { type: string }
+        difficulty: { $ref: '#/components/schemas/Difficulty' }
+        published_at: { type: string, format: date-time }
+        author: { type: string, description: The author's display name. }
+        question_count: { type: integer, description: In lists only. }
+        copies: { type: integer, description: How many other teachers copied it. }
+        questions:
+          type: array
+          description: In a single quiz only.
+          items: { type: object, properties: { id: { type: integer }, type: { $ref: '#/components/schemas/QuestionType' }, question_text: { type: string }, options: { type: array, items: { type: string } }, image_id: { type: string, format: uuid, nullable: true }, time_limit_seconds: { type: integer }, points: { type: integer } } }
+    QuestionType: { type: string, enum: [single, true_false, multi, order, text], default: single }
+    QuestionInput:
+      type: object
+      required: [question_text, options]
+      properties:
+        type: { $ref: '#/components/schemas/QuestionType' }
+        question_text: { type: string, maxLength: 1000 }
+        options: { type: array, maxItems: 4, items: { type: string, maxLength: 500 }, description: 'single and multi: 2 to 4. true_false: 2. order: 3 or 4. text: none.' }
+        correct_option_index: { type: integer, nullable: true, minimum: 0, maximum: 3, description: single and true_false only. }
+        answer:
+          type: array
+          nullable: true
+          description: 'multi: the right option numbers. order: the option numbers in the right sequence (leave it out when the options are already in order; they are stored mixed). text: 1 to 5 accepted answers.'
+          items: { oneOf: [{ type: integer }, { type: string, maxLength: 100 }] }
+        image_id: { type: string, format: uuid, nullable: true }
+        time_limit_seconds: { type: integer, enum: [10, 20, 30] }
+        points: { type: integer, enum: [100, 200, 500, 1000] }
+        explanation: { type: string, nullable: true, maxLength: 500, description: Why the answer is right. Players see it after the round. Empty or null means none; leaving it out of an edit keeps the stored one. }
+    QuestionEdit:
+      allOf:
+        - $ref: '#/components/schemas/QuestionInput'
+        - type: object
+          properties: { id: { type: integer, description: Leave out for a new question. } }
+    Question:
+      allOf:
+        - $ref: '#/components/schemas/QuestionEdit'
+        - type: object
+          properties: { quiz_id: { type: integer }, question_order: { type: integer } }
+    Quiz:
+      type: object
+      properties:
+        id: { type: integer }
+        host_id: { type: integer }
+        title: { type: string }
+        topic: { type: string }
+        difficulty: { $ref: '#/components/schemas/Difficulty' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        published_at: { type: string, format: date-time, nullable: true, description: In the public library since. Null means private. }
+        copied_from: { type: integer, nullable: true, description: The library quiz this one was copied from. }
+        questions: { type: array, items: { $ref: '#/components/schemas/Question' } }
+    Job:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [queued, running, done, failed] }
+        draft: { type: object, description: 'Present when `done`: quiz_title, quiz_difficulty, time_limit_seconds, points and questions.' }
+        error: { type: string, description: Present when `failed`. A general message; provider details are never exposed. }
+    SessionSummary:
+      type: object
+      properties:
+        id: { type: integer }
+        pin: { type: string }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+        quiz_id: { type: integer }
+        quiz_title: { type: string }
+        player_count: { type: integer }
+    GameResults:
+      type: object
+      properties:
+        pin: { type: string }
+        status: { type: string }
+        players:
+          type: array
+          items:
+            type: object
+            properties: { playerId: { type: integer }, nickname: { type: string }, score: { type: integer }, finalRank: { type: integer, nullable: true }, teamIndex: { type: integer, nullable: true, description: Zero-based team number; null when the game had no teams } }
+        teams:
+          type: array
+          description: Team standings, best first; empty when the game had no teams. A team's score is the average of its members' scores.
+          items:
+            type: object
+            properties: { teamIndex: { type: integer }, name: { type: string }, members: { type: integer }, average: { type: number } }
+    GameReport:
+      type: object
+      properties:
+        pin: { type: string }
+        questions:
+          type: array
+          items:
+            type: object
+            properties:
+              questionId: { type: integer }
+              order: { type: integer }
+              text: { type: string }
+              options: { type: array, items: { type: string } }
+              type: { $ref: '#/components/schemas/QuestionType' }
+              correctOptionIndex: { type: integer, nullable: true }
+              answer: { type: array, nullable: true, items: { oneOf: [{ type: integer }, { type: string }] } }
+              answered: { type: integer }
+              correctPercent: { type: integer, minimum: 0, maximum: 100 }
+              averageTimeMs: { type: integer, nullable: true, description: Null when nobody answered. }
+              optionCounts: { type: array, items: { type: integer }, description: One count per option; empty for order and text questions. }
+              topAnswers: { type: array, maxItems: 5, description: The most common typed answers; empty for other types., items: { type: object, properties: { text: { type: string }, count: { type: integer }, correct: { type: boolean } } } }
+              mostChosenWrongOption: { type: integer, nullable: true }
+        players:
+          type: array
+          items:
+            type: object
+            properties:
+              playerId: { type: integer }
+              nickname: { type: string }
+              score: { type: integer }
+              finalRank: { type: integer, nullable: true }
+              correctAnswers: { type: integer }
+              answered: { type: integer }
+        summary:
+          type: object
+          nullable: true
+          description: The AI weak-spots summary written earlier for this game (`POST /api/game/{pin}/summary`), or null.
+          properties:
+            bullets: { type: array, items: { type: string }, minItems: 3, maxItems: 3 }
+            generatedAt: { type: string, format: date-time }
+    Readiness:
+      type: object
+      properties: { status: { type: string, enum: [ready, unavailable] }, postgres: { type: string, enum: [up, down] }, redis: { type: string, enum: [up, down] } }

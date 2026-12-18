@@ -1,3 +1,4 @@
+import { logger } from './logger';
 import { redis } from '../config/redis';
 
 // cleanupGame
@@ -17,12 +18,11 @@ import { redis } from '../config/redis';
 export const cleanupGame = async (pin: string, playerIds: number[]): Promise<void> => {
 
   const keysToDelete: string[] = [
-    `session:${pin}:state`, `session:${pin}:leaderboard`, `room:${pin}:presence`, // one key per player
+    `session:${pin}:state`, `session:${pin}:leaderboard`, `room:${pin}:presence`, `room:${pin}:connections`, // one key per player
     ...playerIds.map((id) => `player:${id}:meta`),
   ];
 
-  // DEL accepts multiple keys in a single round-trip
-  await redis.del(...keysToDelete);
+  await Promise.all([redis.del(...keysToDelete), redis.zrem('game_updates', pin)]);
 
-  console.log(`[Cleanup] Purged ${keysToDelete.length} Redis keys for room ${pin}.`);
+  logger.debug('redis_cleanup', { keys: keysToDelete.length });
 };

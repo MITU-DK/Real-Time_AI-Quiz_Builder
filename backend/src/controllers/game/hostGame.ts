@@ -1,4 +1,6 @@
+import { logger } from '../../services/logger';
 import { Request, Response } from 'express';
+import { randomInt } from 'node:crypto';
 import pool from '../../db/pool';
 
 // POST /api/game/host
@@ -8,40 +10,40 @@ import pool from '../../db/pool';
 // host can share it with players and join the Socket.IO room.
 
 // Helper function to generate a random 6-digit PIN (e.g. "492015")
-const generatePin = (): string => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-};
+const generatePin = (): string => randomInt(100000, 1000000).toString();
+
+const MAX_PIN_ATTEMPTS = 8;
+const UNIQUE_VIOLATION = '23505';
 
 export const hostGame = async (req: Request, res: Response): Promise<void> => {
   const { quizId } = req.body;
   const hostId = req.user!.userId; // from authenticateToken middleware
 
-  if (!quizId) {
+  if (!Number.isSafeInteger(quizId) || quizId <= 0) {
     res.status(400).json({ error: 'quizId is required.' });
     return;
   }
 
   try {
-    // 1. Verify the quiz exists and belongs to the host
-    const quizResult = await pool.query(
-      `SELECT id FROM quizzes WHERE id = $1 AND host_id = $2 LIMIT 1`, [quizId, hostId]
-    );
-
-    if (quizResult.rows.length === 0) {
-      res.status(404).json({ error: 'Quiz not found or you do not own it.' });
+    // PINs are unique across all sessions, so a random draw can collide with an
+    // old game. Retry a bounded number of times before giving up.
+    let sessionResult;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        sessionResult = await pool.query(
+          `INSERT INTO game_sessions (quiz_id, host_id, pin)
+           SELECT id, host_id, $3 FROM quizzes WHERE id = $1 AND host_id = $2 AND archived_at IS NULL
+           FOR SHARE RETURNING id, pin`, [quizId, hostId, generatePin()]
+        );
+        break;
+      } catch (error: any) {
+        if (error?.code !== UNIQUE_VIOLATION || attempt >= MAX_PIN_ATTEMPTS) throw error;
+      }
+    }
+    if (!sessionResult.rowCount) {
+      res.status(404).json({ error: 'Quiz not found.' });
       return;
     }
-
-    // 2. Generate a unique PIN
-    // In a real app we'd loop if the PIN is already active, but a collision
-    // on a 6-digit number for simultaneous active games is low for this project.
-    const pin = generatePin();
-
-    // 3. Insert the game session
-    const sessionResult = await pool.query(
-      `INSERT INTO game_sessions (quiz_id, host_id, pin, status)
-       VALUES ($1, $2, $3, 'lobby_waiting') RETURNING *`, [quizId, hostId, pin]
-    );
 
     const newSession = sessionResult.rows[0];
 
@@ -52,7 +54,7 @@ export const hostGame = async (req: Request, res: Response): Promise<void> => {
     });
 
   } catch (error: any) {
-    console.error('[hostGame] Error creating game session:', error);
+    logger.error('game_create_failed', { err: error });
     res.status(500).json({ error: 'An error occurred while creating the game session.' });
   }
 };

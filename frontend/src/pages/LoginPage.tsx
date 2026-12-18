@@ -1,258 +1,77 @@
-import { useLogin } from './useLogin';
-import { Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
+import Logo from '../components/shared/Logo';
+import PinTiles from '../components/shared/PinTiles';
+import { useLogin } from './useLogin';
 
 const LoginPage = () => {
-  const {
-    isRegister,
-    setIsRegister,
-    email,
-    setEmail,
-    password,
-    setPassword,
-    displayName,
-    setDisplayName,
-    error,
-    setError,
-    loading,
-    handleSubmit,
-    navigate
-  } = useLogin();
-
+  const { isRegister, setIsRegister, email, setEmail, password, setPassword, displayName, setDisplayName, error, setError, loading, handleSubmit, navigate, signedIn, next } = useLogin();
   const [showPassword, setShowPassword] = useState(false);
+  const clear = <T,>(set: (value: T) => void) => (value: T) => { set(value); if (error) setError(''); };
 
-   return (
-    <div className="min-h-screen bg-zinc-100 font-body text-zinc-900 selection:bg-brand/10 selection:text-brand">
-      <main className="mx-auto flex min-h-screen max-w-7xl flex-col items-center justify-center px-6 py-12">
-        {/* Brand */}
-        <div className="mb-10 text-center">
-          <div className="mb-3 flex items-center justify-center gap-2">
-            <div className="flex size-10 items-center justify-center rounded-[12px] bg-brand ring-4 ring-brand/10">
-              <div className="size-5 rotate-45 rounded-sm bg-zinc-50" />
-            </div>
-            <span className="font-display text-3xl font-semibold tracking-tight text-zinc-950">
-              QuizArena
-            </span>
-          </div>
-          <p className="text-balance text-sm font-medium uppercase tracking-wide text-zinc-500">
-            Real-Time AI-Powered Quiz Builder
-          </p>
+  if (signedIn) return <Navigate to={next} replace />;
+
+  return (
+    <div className="flex min-h-screen flex-col lg:grid lg:grid-cols-[1.05fr_1fr]">
+      {/* The arena: what players will see on the big screen. On a small window only its bar is left, so the form comes first. */}
+      <section className="on-ink flex items-center justify-between gap-3 bg-ink px-4 py-4 text-white sm:px-8 lg:min-h-screen lg:flex-col lg:items-start lg:gap-12 lg:px-12 lg:py-12">
+        <Link to="/" aria-label="Quizmat home" className="flex-none"><Logo onInk /></Link>
+        <div className="live hidden !min-h-0 lg:block">
+          <p className="font-display text-xl font-semibold text-white/80">Players type this on their phones</p>
+          <div className="mt-4"><PinTiles value="482917" className="text-[clamp(3.2rem,6.6vw,6.5rem)]" /></div>
+          <h2 className="mt-10 max-w-[18ch] text-5xl font-extrabold leading-[1.05]">Run a quiz your class wants to play.</h2>
+          <p className="hint mt-4 max-w-[46ch] !text-lg">Write it with AI from a topic or your own notes, host it live in the room, or send it home as an assignment.</p>
         </div>
+        <button type="button" onClick={() => navigate('/play')} aria-label="I have a game PIN" className="btn btn-sun whitespace-nowrap lg:px-[1.6rem] lg:py-4 lg:text-lg">
+          <span className="max-[390px]:hidden">I have a game PIN</span><span className="min-[390px]:hidden">Game PIN</span>
+        </button>
+      </section>
 
-        {/* Auth Card */}
-        <div className="w-full max-w-[440px]">
-          <div className="relative rounded-[32px] bg-zinc-50 p-8 ring-1 ring-black/5 md:p-10">
-            <div className="mb-8">
-              <h1 className="mb-2 text-balance font-display text-2xl font-semibold leading-tight text-zinc-950">
-                {isRegister ? "Create your teacher account" : "Ready for the next round?"}
-              </h1>
-              <p className="text-pretty text-base text-zinc-600">
-                {isRegister
-                  ? "Set up your dashboard in under a minute."
-                  : "Sign in to your teacher dashboard to start building."}
-              </p>
+      <main className="flex flex-1 items-start justify-center px-5 py-12 sm:px-12 sm:py-16 lg:items-center">
+        <div className="w-full max-w-[420px]">
+          <h1 className="text-4xl font-extrabold">{isRegister ? 'Create your teacher account' : 'Welcome back'}</h1>
+          <p className="hint mt-2 text-lg">{isRegister ? 'It takes under a minute.' : next === '/dashboard' ? 'Sign in to your quizzes.' : 'Sign in, and you can copy the quiz.'}</p>
+
+          <form className="mt-8 space-y-5" onSubmit={handleSubmit} noValidate={false}>
+            {error && <div role="alert" className="rounded-2xl border-2 border-bad bg-[#ffe9ec] p-3.5 font-semibold text-bad">{error}</div>}
+            {isRegister && (
+              <div>
+                <label htmlFor="displayName" className="label">Display name</label>
+                <input id="displayName" type="text" autoComplete="name" required value={displayName} onChange={(e) => clear(setDisplayName)(e.target.value)} placeholder="Ms. Douglas" className="field" />
+              </div>
+            )}
+            <div>
+              <label htmlFor="email" className="label">Email</label>
+              <input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => clear(setEmail)(e.target.value)} placeholder="you@school.edu" className="field" />
             </div>
-
-            <form className="space-y-5" onSubmit={handleSubmit}>
-              {isRegister && (
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="displayName"
-                    className="ml-1 block text-xs font-semibold uppercase tracking-wider text-zinc-500"
-                  >
-                    Display Name
-                  </label>
-                  <input
-                    type="text"
-                    id="displayName"
-                    autoComplete="name"
-                    value={displayName}
-                    onChange={(e) => {
-                      setDisplayName(e.target.value);
-                      if (error) setError("");
-                    }}
-                    placeholder="Mrs. Douglas"
-                    className="w-full rounded-xl border-none bg-zinc-100 px-4 py-3 text-base ring-1 ring-zinc-200 transition-shadow placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  />
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="email"
-                  className="ml-1 block text-xs font-semibold uppercase tracking-wider text-zinc-500"
-                >
-                  Teacher Email
-                </label>
-                <input
-                  type="email"
-                  id="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (error) setError("");
-                  }}
-                  placeholder="mrs.douglas@academy.edu"
-                  className="w-full rounded-xl border-none bg-zinc-100 px-4 py-3 text-base ring-1 ring-zinc-200 transition-shadow placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  required
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="password"
-                  className="ml-1 block text-xs font-semibold uppercase tracking-wider text-zinc-500"
-                >
-                  Secret Key
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    id="password"
-                    autoComplete={isRegister ? "new-password" : "current-password"}
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      if (error) setError("");
-                    }}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl border-none bg-zinc-100 py-3 pl-4 pr-12 text-base ring-1 ring-zinc-200 transition-shadow placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    aria-pressed={showPassword}
-                    aria-controls="password"
-                    className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-200 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="size-4" aria-hidden="true" />
-                    ) : (
-                      <Eye className="size-4" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700 ring-1 ring-red-200"
-                >
-                  {error}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="group flex w-full items-center justify-center rounded-xl bg-brand-600 px-6 py-3.5 font-semibold text-white ring-2 ring-brand-600/20 ring-offset-2 transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-70"
-              >
-                <span>
-                  {loading
-                    ? isRegister
-                      ? "Creating account…"
-                      : "Signing in…"
-                    : isRegister
-                      ? "Create Account"
-                      : "Launch Dashboard"}
-                </span>
-                {!loading && (
-                  <div className="ml-2 transition-transform group-hover:translate-x-0.5">
-                    <svg
-                      className="size-4 shrink-0"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      strokeWidth={2.5}
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"
-                      />
-                    </svg>
-                  </div>
-                )}
-              </button>
-            </form>
-
-            <div className="mt-8 flex flex-col items-center gap-4 border-t border-zinc-950/5 pt-6">
-              <p className="text-sm text-zinc-600">
-                {isRegister ? "Already have an account?" : "Don't have an account?"}{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsRegister(!isRegister);
-                    setError("");
-                  }}
-                  className="font-semibold text-zinc-950 transition-colors hover:text-brand-600"
-                >
-                  {isRegister ? "Sign in" : "Register"}
+            <div>
+              <label htmlFor="password" className="label">Password</label>
+              <div className="relative">
+                <input id="password" type={showPassword ? 'text' : 'password'} autoComplete={isRegister ? 'new-password' : 'current-password'} required minLength={isRegister ? 8 : undefined}
+                  value={password} onChange={(e) => clear(setPassword)(e.target.value)} className="field pr-12" />
+                <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} aria-controls="password"
+                  className="absolute right-2 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg hover:bg-brand-50">
+                  {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                 </button>
-              </p>
+              </div>
+              {isRegister && <p className="hint mt-1">At least 8 characters.</p>}
             </div>
-          </div>
-
-          {/* Secondary Action */}
-          <div className="mt-8 text-center">
-            <button
-              type="button"
-              onClick={() => navigate("/play")}
-              className="inline-flex items-center gap-2 rounded-full bg-zinc-200/50 px-4 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200 hover:text-zinc-950"
-            >
-              <span className="mr-1 flex items-center rounded-full bg-zinc-50 py-1.5 pl-2 pr-3 ring-1 ring-black/5">
-                <svg
-                  className="mr-2 size-3 text-zinc-400"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-                <span className="text-[10px] font-bold uppercase tracking-widest">
-                  Live Mode
-                </span>
-              </span>
-              Join a game as a player
-              <svg
-                className="size-4 shrink-0 opacity-50"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M17.25 8.25L21 12m0 0l-3.75 3.75M21 12H3"
-                />
-              </svg>
+            <button type="submit" disabled={loading} className="btn btn-primary btn-big w-full">
+              {loading ? (isRegister ? 'Creating account…' : 'Signing in…') : isRegister ? 'Create account' : 'Sign in'}
             </button>
-          </div>
-        </div>
+          </form>
 
-        {/* Scoreboard flourishes */}
-        <div className="fixed bottom-8 left-8 hidden lg:block">
-          <div className="flex items-center gap-4 text-zinc-400">
-            <div className="h-px w-12 bg-zinc-300" />
-            <span className="text-[10px] font-bold uppercase tracking-widest">
-              Round 01
-            </span>
-          </div>
-        </div>
-        <div className="fixed bottom-8 right-8 hidden lg:block">
-          <div className="flex items-center gap-4 text-zinc-400">
-            <span className="text-[10px] font-bold uppercase tracking-widest">
-              Awaiting Teacher
-            </span>
-            <div className="h-px w-12 bg-zinc-300" />
-          </div>
+          <p className="mt-8 text-center font-medium">
+            {isRegister ? 'Already have an account?' : 'New here?'}{' '}
+            <button type="button" onClick={() => { setIsRegister(!isRegister); setError(''); }} className="font-extrabold text-brand-600 underline underline-offset-4 hover:text-brand-700">
+              {isRegister ? 'Sign in' : 'Register'}
+            </button>
+          </p>
         </div>
       </main>
     </div>
   );
-}
+};
+
 export default LoginPage;

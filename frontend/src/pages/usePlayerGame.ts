@@ -1,32 +1,49 @@
-import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useEffect, useState, useMemo } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useGameStore } from '../store/useGameStore';
-import { connectSocket } from '../services/socket';
+import { connectSocket, disconnectSocket } from '../services/socket';
 import { useSyncTimer } from '../hooks/useSyncTimer';
 import { useGameSocket } from '../hooks/useGameSocket';
+import { useCountdown } from '../hooks/useCountdown';
+import { streakMessage } from '../services/liveExtras';
+import { describeKey } from '../services/answers';
+import { explanationText } from '../services/explanation';
 
 export const usePlayerGame = () => {
   const { pin } = useParams<{ pin: string }>();
 
+  const navigate = useNavigate();
   const phase = useGameStore((s) => s.phase);
   const currentQuestion = useGameStore((s) => s.currentQuestion);
   const myAnswer = useGameStore((s) => s.myAnswer);
+  const pending = useGameStore(s => s.pending);
   const isLocked = useGameStore((s) => s.isLocked);
   const correctOptionIndex = useGameStore((s) => s.correctOptionIndex);
+  const correctAnswer = useGameStore((s) => s.correctAnswer);
+  const explanation = explanationText(useGameStore((s) => s.explanation));
   const myScore = useGameStore((s) => s.myScore);
   const myNickname = useGameStore((s) => s.myNickname);
   const myPlayerId = useGameStore((s) => s.myPlayerId);
   const leaderboard = useGameStore((s) => s.leaderboard);
   const finalLeaderboard = useGameStore((s) => s.finalLeaderboard);
+  const mode = useGameStore((s) => s.mode);
+  const heist = useGameStore((s) => s.heist);
+  const haul = useGameStore((s) => s.haul);
+  const openChest = useGameStore((s) => s.openChest);
+  const stealFrom = useGameStore((s) => s.stealFrom);
   const submitAnswer = useGameStore((s) => s.submitAnswer);
+  const teamCount = useGameStore((s) => s.teamCount);
+  const assignments = useGameStore((s) => s.assignments);
+  const teams = useGameStore((s) => s.teams);
   const setPin = useGameStore((s) => s.setPin);
   const setMyPlayer = useGameStore((s) => s.setMyPlayer);
   const setPhase = useGameStore((s) => s.setPhase);
 
-  const [countdown, setCountdown] = useState<number | null>(null);
+  const [countdownDeadline, setCountdownDeadline] = useState<number | null>(null);
+  const countdown = useCountdown(countdownDeadline);
 
   // Registers all socket listeners, removes them on unmount
-  useGameSocket();
+  useGameSocket(pin);
 
   const timeRemaining = useSyncTimer();
 
@@ -36,54 +53,68 @@ export const usePlayerGame = () => {
 
     setPin(pin);
 
-    // Restore player identity from sessionStorage (supports page refresh, isolates tabs)
-    const storedId = sessionStorage.getItem('player_id');
-    const storedNickname = sessionStorage.getItem('player_nickname');
-    if (storedId && storedNickname && !myPlayerId) {//It prevents the app from doing extra, useless work if it already knows who the player is!
-      setMyPlayer(parseInt(storedId, 10), storedNickname);
+    const stored = sessionStorage.getItem(`player:${pin}`);
+    if (!stored) {
+      navigate('/play', { replace: true });
+      return;
     }
+    let identity;
+    try { identity = JSON.parse(stored); } catch { /* Invalid saved session. */ }
+    if (!Number.isSafeInteger(identity?.playerId) || typeof identity.nickname !== 'string' ||
+        typeof identity.resumeToken !== 'string' || identity.pin !== pin) {
+      sessionStorage.removeItem(`player:${pin}`);
+      navigate('/play', { replace: true });
+      return;
+    }
+    const { playerId, nickname, resumeToken } = identity;
+    setMyPlayer(playerId, nickname);
 
     const socket = connectSocket();
+    const rejoin = () => socket.emit('rejoin_room', { playerId, pin, resumeToken });
+    socket.on('connect', rejoin);
+    if (socket.connected) rejoin();
 
-    // Rejoin the room if we have stored credentials (handles page refresh)
-    if (storedId && storedNickname) {
-      socket.emit('rejoin_room', { playerId: parseInt(storedId, 10), pin });
-    }
-
-    // Listen for countdown — tDeadline comes from the backend so all phones are perfectly in sync
-    socket.on('show_countdown', ({ tDeadline }) => {
-      const tick = () => {
-        const secsLeft = Math.ceil((tDeadline - Date.now()) / 1000);
-        if (secsLeft <= 0) {
-          setCountdown(null);
-        } else {
-          setCountdown(secsLeft);
-          setTimeout(tick, 200); // re-check every 200ms so a lagging phone self-corrects instantly
-        }
-      };
-      tick(); // run once immediately so the number appears without a 200ms delay
-    });
+    // The deadline comes from the backend, so every phone counts down to the same moment.
+    socket.on('show_countdown', ({ tDeadline }) => setCountdownDeadline(tDeadline));
 
     // NTP clock sync
     socket.emit('sync_time', { t0: Date.now() });
 
-    if (phase === 'idle') setPhase('lobby');
+    setPhase('lobby');
 
     return () => {
+      socket.off('connect', rejoin);
       socket.off('show_countdown');
+      disconnectSocket();
+      useGameStore.getState().resetGame();
     };
-  }, [pin]);
+  }, [pin, navigate, setPin, setMyPlayer, setPhase]);
 
-  const wasCorrect = myAnswer === correctOptionIndex;
-  const correctOptionText =
-    correctOptionIndex !== null && currentQuestion ? currentQuestion.options[correctOptionIndex] : null;
+  const wasCorrect = useGameStore((s) => s.myCorrect);
+  const correctOptionText = currentQuestion
+    ? describeKey(currentQuestion.type, currentQuestion.options, correctOptionIndex, correctAnswer) : null;
+
+  // This player's team (null when teams are off or not placed yet) and their streak line after a round.
+  const myTeamIndex = myPlayerId !== null && teamCount > 0 ? assignments[myPlayerId] ?? null : null;
+  const myEntry = leaderboard.find(entry => entry.playerId === myPlayerId);
+  const streakText = streakMessage(myEntry?.streak, myEntry?.bonus);
+
+  // What the practice list needs to find this player's mistakes once the game is over.
+  const practiceSource = useMemo(() => {
+    if (phase !== 'game_over' || !pin) return null;
+    try {
+      const { resumeToken } = JSON.parse(sessionStorage.getItem(`player:${pin}`) ?? '{}') as { resumeToken?: unknown };
+      return typeof resumeToken === 'string' ? { from: 'game' as const, code: pin, token: resumeToken } : null;
+    } catch { return null; }
+  }, [phase, pin]);
 
   return {
+    practiceSource,
     pin,
     phase,
     currentQuestion,
     myAnswer,
-    isLocked,
+    isLocked, pending,
     correctOptionIndex,
     myScore,
     myNickname,
@@ -91,9 +122,14 @@ export const usePlayerGame = () => {
     leaderboard,
     finalLeaderboard,
     submitAnswer,
+    mode, heist, haul, openChest, stealFrom,
     timeRemaining,
     wasCorrect,
     correctOptionText,
-    countdown
+    countdown,
+    teams,
+    myTeamIndex,
+    streakText,
+    explanation
   };
 };

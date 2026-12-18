@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { connectSocket, disconnectSocket, getSocket } from '../services/socket';
 import { useSyncTimer } from '../hooks/useSyncTimer';
 import { useGameSocket } from '../hooks/useGameSocket';
+import { useCountdown } from '../hooks/useCountdown';
 
 export const useHostGame = () => {
   const { pin } = useParams<{ pin: string }>();
@@ -14,22 +15,31 @@ export const useHostGame = () => {
   const totalPlayers = useGameStore((s) => s.totalPlayers);
   const currentQuestion = useGameStore((s) => s.currentQuestion);
   const correctOptionIndex = useGameStore((s) => s.correctOptionIndex);
+  const correctAnswer = useGameStore((s) => s.correctAnswer);
   const leaderboard = useGameStore((s) => s.leaderboard);
   const finalLeaderboard = useGameStore((s) => s.finalLeaderboard);
   const answerCount = useGameStore((s) => s.answerCount);
+  const teamCount = useGameStore((s) => s.teamCount);
+  const assignments = useGameStore((s) => s.assignments);
+  const teams = useGameStore((s) => s.teams);
+  const mode = useGameStore((s) => s.mode);
+  const heist = useGameStore((s) => s.heist);
+  const setMode = useGameStore((s) => s.setMode);
+  const setTeams = useGameStore((s) => s.setTeams);
+  const movePlayer = useGameStore((s) => s.movePlayer);
   const setPin = useGameStore((s) => s.setPin);
   const setIsHost = useGameStore((s) => s.setIsHost);
   const resetGame = useGameStore((s) => s.resetGame);
 
-  useGameSocket();
-
-  const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
+  useGameSocket(pin, token);
   const timeRemaining = useSyncTimer();
 
-  const [countdown, setCountdown] = useState<number | null>(null);
+  const [countdownDeadline, setCountdownDeadline] = useState<number | null>(null);
+  const countdown = useCountdown(countdownDeadline);
 
   useEffect(() => {
-    if (!pin || !user) return;
+    if (!pin || !token) return;
 
     // Clear all stale state from any previous game before joining a new one.
     resetGame();
@@ -39,32 +49,27 @@ export const useHostGame = () => {
 
     const socket = connectSocket();
 
-    socket.emit('join_as_host', { pin, hostId: user.id });
-    socket.emit('sync_time', { t0: Date.now() });
+    const join = () => {
+      socket.emit('join_as_host', { pin, token });
+      socket.emit('sync_time', { t0: Date.now() });
+    };
+    socket.on('connect', join);
+    if (socket.connected) join();
 
-    // Listen for countdown broadcast from the backend
-    socket.on('show_countdown', ({ tDeadline }) => {
-      const tick = () => {
-        const secsLeft = Math.ceil((tDeadline - Date.now()) / 1000);
-        if (secsLeft <= 0) {
-          setCountdown(null);
-        } else {
-          setCountdown(secsLeft);
-          setTimeout(tick, 200);
-        }
-      };
-      tick();
-    });
+    // Countdown broadcast from the backend: an absolute deadline shared by every screen.
+    socket.on('show_countdown', ({ tDeadline }) => setCountdownDeadline(tDeadline));
 
     return () => {
+      socket.off('connect', join);
       socket.off('show_countdown');
       disconnectSocket();
+      resetGame();
     };
-  }, [pin, user]);
+  }, [pin, token, resetGame, setPin, setIsHost]);
 
   // Single clean line — backend owns the countdown and game start timing
   const handleStartGame = () => {
-    getSocket().emit('start_game', { pin });
+    if (pin) getSocket().emit('start_game', { pin });
   };
 
   return {
@@ -74,11 +79,18 @@ export const useHostGame = () => {
     totalPlayers,
     currentQuestion,
     correctOptionIndex,
+    correctAnswer,
     leaderboard,
     finalLeaderboard,
     countdown,
     answerCount,
     timeRemaining,
+    teamCount,
+    assignments,
+    teams,
+    mode, heist, setMode,
+    setTeams,
+    movePlayer,
     handleStartGame
   };
 };

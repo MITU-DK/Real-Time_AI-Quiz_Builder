@@ -1,20 +1,24 @@
-// Player: WaitingView 
+// Player: WaitingView
 // Shown in the lobby while the host has not started the game yet.
+
+import type { GameMode } from '../../types';
+import { teamColor, teamName } from '../../services/liveExtras';
 
 interface WaitingViewProps {
   nickname: string;
+  teamIndex: number | null;
+  mode: GameMode;
 }
 
-const WaitingView = ({ nickname }: WaitingViewProps) => (
-  <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-indigo-50 to-blue-50 p-6">
-    <div className="animate-fade-in text-center">
-      <div className="w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center mx-auto mb-4">
-        <span className="text-2xl animate-pulse-slow">⏳</span>
-      </div>
-      <h2 className="text-xl font-bold text-slate-800 font-[Outfit]">You're in!</h2>
-      <p className="text-slate-500 mt-2">Waiting for the host to start the game…</p>
-      <p className="text-sm text-blue-600 font-semibold mt-4">{nickname}</p>
-    </div>
+const WaitingView = ({ nickname, teamIndex, mode }: WaitingViewProps) => (
+  <div className="live on-ink flex flex-col items-center justify-center gap-5 p-6 text-center">
+    <h2 className="text-6xl font-extrabold">You're in!</h2>
+    <p className="rounded-full border-[2.5px] border-white bg-white px-6 py-2 font-display text-3xl font-extrabold text-ink">{nickname}</p>
+    {teamIndex !== null && (
+      <p role="status" className={`rounded-full border-2 px-4 py-1.5 text-lg font-extrabold ${teamColor(teamIndex).chip}`}>You're on {teamName(teamIndex)}</p>
+    )}
+    {mode === 'heist' && <p className="max-w-xs text-lg font-bold text-sun">This is a heist: a right answer opens a chest, and some chests let you steal.</p>}
+    <p className="hint text-lg">Waiting for the host to start the game<span className="animate-pulse-slow">…</span></p>
   </div>
 );
 
