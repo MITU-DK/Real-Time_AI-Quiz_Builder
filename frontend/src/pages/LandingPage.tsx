@@ -11,6 +11,7 @@ const WAYS = [
   { name: 'Live, on the big screen', text: 'Players join from their phones with a six-digit PIN. Everyone sees the question at the same moment, and faster right answers score more. Play alone or in teams.' },
   { name: 'Heist', text: 'A right answer opens one of three chests: points, or a chance to steal from another player. Nobody is safe until the last question.' },
   { name: 'Homework', text: 'Share one link and set a deadline. Each student plays at their own pace, and a short report shows which questions the class found hard.' },
+  { name: 'Practice', text: 'The questions a student missed come back after 1, 3 and 7 days, until they get them right every time. No account needed.' },
 ];
 
 export default function LandingPage() {
@@ -53,7 +54,7 @@ export default function LandingPage() {
 
       <main className="mx-auto max-w-[1200px] px-5 sm:px-8">
         <section aria-labelledby="ways" className="py-16">
-          <h2 id="ways" className="text-4xl font-extrabold">One quiz, three ways to play it</h2>
+          <h2 id="ways" className="text-4xl font-extrabold">One quiz, used four ways</h2>
           <dl className="mt-8 divide-y-2 divide-ink/15 border-y-2 border-ink/15">
             {WAYS.map(way => (
               <div key={way.name} className="grid gap-2 py-6 md:grid-cols-[1fr_1.6fr] md:gap-10">

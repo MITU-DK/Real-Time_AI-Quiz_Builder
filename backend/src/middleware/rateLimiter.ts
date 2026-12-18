@@ -122,15 +122,19 @@ export const attemptStartLimiter = rateLimit({
   message: { error: 'Too many attempts started from this network. Please try again later.' },
 });
 
-export const attemptTokenLimiter = rateLimit({
-  ...sharedLimiterOptions('attempt-token'),
+// One student's browser, known by the token it sends.
+const perStudent = (name: string, headerName: string) => rateLimit({
+  ...sharedLimiterOptions(name),
   windowMs: 60 * 1000,
   max: 120,
   keyGenerator: (req) => {
-    const token = req.header('x-attempt-token');
+    const token = req.header(headerName);
     return typeof token === 'string' && /^[a-f0-9]{64}$/.test(token) ? token : `ip:${req.ip}`;
   },
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many requests. Slow down a little.' },
 });
+
+export const attemptTokenLimiter = perStudent('attempt-token', 'x-attempt-token');
+export const practiceLimiter = perStudent('practice', 'x-practice-token');

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useGameStore } from '../store/useGameStore';
 import { connectSocket, disconnectSocket } from '../services/socket';
@@ -99,7 +99,17 @@ export const usePlayerGame = () => {
   const myEntry = leaderboard.find(entry => entry.playerId === myPlayerId);
   const streakText = streakMessage(myEntry?.streak, myEntry?.bonus);
 
+  // What the practice list needs to find this player's mistakes once the game is over.
+  const practiceSource = useMemo(() => {
+    if (phase !== 'game_over' || !pin) return null;
+    try {
+      const { resumeToken } = JSON.parse(sessionStorage.getItem(`player:${pin}`) ?? '{}') as { resumeToken?: unknown };
+      return typeof resumeToken === 'string' ? { from: 'game' as const, code: pin, token: resumeToken } : null;
+    } catch { return null; }
+  }, [phase, pin]);
+
   return {
+    practiceSource,
     pin,
     phase,
     currentQuestion,

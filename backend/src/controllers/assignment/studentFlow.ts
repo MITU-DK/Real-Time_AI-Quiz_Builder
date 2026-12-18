@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Request, Response } from 'express';
 import { PoolClient } from 'pg';
+import { inTransaction } from '../../db/inTransaction';
 import pool from '../../db/pool';
 import { logger } from '../../services/logger';
 import { fitsAnAnswer, QuestionType } from '../../schemas/quizValidation';
@@ -18,21 +19,6 @@ type Attempt = { id: number; nickname: string; score: number; status: 'in_progre
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const normalCode = (raw: unknown) => (typeof raw === 'string' ? raw.toUpperCase() : '');
-
-async function inTransaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await work(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
-}
 
 const questionsOf = async (client: PoolClient, assignmentId: number): Promise<QuestionRow[]> =>
   (await client.query(

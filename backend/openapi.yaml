@@ -16,6 +16,7 @@ tags:
   - name: Jobs
   - name: Games
   - name: Homework
+  - name: Practice
   - name: Library
   - name: Operations
 paths:
@@ -242,6 +243,87 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/practice:
+    post:
+      tags: [Practice]
+      summary: Put the mistakes of a finished game or homework on a practice list
+      description: Every question the student got wrong or did not answer. It makes a list when no X-Practice-Token header names one. A question already on the list keeps its progress unless the mistake is newer.
+      parameters:
+        - { name: X-Practice-Token, in: header, required: false, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, code, token, day]
+              properties:
+                from: { type: string, enum: [homework, game] }
+                code: { type: string, description: The homework code or the game PIN. }
+                token: { type: string, description: The attempt token or the player's resume token. }
+                day: { type: string, format: date, description: The student's own date. Only today somewhere on Earth is accepted. }
+      responses:
+        '200': { description: Nothing was added, content: { application/json: { schema: { $ref: '#/components/schemas/PracticeAdded' } } } }
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/PracticeAdded' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { description: Not finished or not theirs, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    get:
+      tags: [Practice]
+      summary: The practice list on a day, with the next question
+      security: [{ practiceToken: [] }]
+      parameters:
+        - { name: day, in: query, required: true, schema: { type: string, format: date, description: The student's own date. Only today somewhere on Earth is accepted. } }
+      responses:
+        '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/PracticeState' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Practice]
+      summary: Delete the practice list
+      security: [{ practiceToken: [] }]
+      responses:
+        '200': { description: Deleted, content: { application/json: { schema: { type: object, properties: { message: { type: string } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/practice/answer:
+    post:
+      tags: [Practice]
+      summary: Answer a question that is due
+      description: A right answer brings it back after 3 days, then after 7, then not at all. A wrong one brings it back the next day.
+      security: [{ practiceToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cardId, day]
+              description: Send exactly one of selectedOptionIndex and answer.
+              properties:
+                cardId: { type: integer }
+                day: { type: string, format: date, description: The student's own date. Only today somewhere on Earth is accepted. }
+                selectedOptionIndex: { type: integer, minimum: 0, maximum: 3 }
+                answer: { oneOf: [{ type: array, items: { type: integer } }, { type: string, maxLength: 100 }] }
+      responses:
+        '200':
+          description: Graded, or not_due when the question was already answered today
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [accepted, not_due] }
+                  correct: { type: boolean }
+                  correctOptionIndex: { type: integer, nullable: true }
+                  correctAnswer: { type: array, nullable: true, items: { oneOf: [{ type: integer }, { type: string }] } }
+                  explanation: { type: string, nullable: true }
+                  nextDay: { type: string, format: date, nullable: true, description: Null when the question is learned. }
+                  state: { $ref: '#/components/schemas/PracticeState' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/library:
     get:
       tags: [Library]
@@ -633,6 +715,7 @@ components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
     metricsToken: { type: http, scheme: bearer, description: The value of METRICS_TOKEN. }
+    practiceToken: { type: apiKey, in: header, name: X-Practice-Token, description: Returned when the first mistakes are collected. }
     attemptToken: { type: apiKey, in: header, name: X-Attempt-Token, description: Returned once by the start call. }
   responses:
     BadRequest: { description: The request is invalid, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -671,6 +754,24 @@ components:
     AuthResponse:
       type: object
       properties: { token: { type: string }, user: { $ref: '#/components/schemas/User' } }
+    PracticeAdded:
+      type: object
+      properties:
+        practiceToken: { type: string, nullable: true, description: Null when there is no list and nothing to practise. }
+        mistakes: { type: integer }
+        added: { type: integer }
+    PracticeState:
+      type: object
+      properties:
+        due: { type: integer }
+        learned: { type: integer }
+        total: { type: integer }
+        next: { type: object, nullable: true, description: The next day with questions., properties: { day: { type: string, format: date }, count: { type: integer } } }
+        card:
+          type: object
+          nullable: true
+          description: The next question that is due. Never contains the correct answer.
+          properties: { id: { type: integer }, step: { type: integer, minimum: 0, maximum: 2 }, type: { $ref: '#/components/schemas/QuestionType' }, text: { type: string }, options: { type: array, items: { type: string } }, imageId: { type: string, format: uuid, nullable: true } }
     LibraryQuiz:
       type: object
       properties:
