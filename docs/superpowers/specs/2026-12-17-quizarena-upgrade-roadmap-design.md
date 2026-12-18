@@ -266,6 +266,7 @@ The engine is deep but the product showed one question type, one game and AI-onl
 | D2 Heist mode | Done 2026-12-18. Migration 008, chests and thefts, `heist` phase, score view, race tests, lobby switch, screens, E2E |
 | D3 Public library | Done 2026-12-18. Migration 009, publish, search, preview without answers, copy, landing page, E2E |
 | D4 Smart practice | Done 2026-12-18. Migration 010, practice list without an account, 1/3/7 day rule, buttons after games and homework, E2E |
+| AWS deployment | Files ready 2026-12-18: `deploy/aws/`, DEPLOY-AWS.md, CI job. Tested on a laptop, not on AWS yet |
 
 ## Left to the builder
 

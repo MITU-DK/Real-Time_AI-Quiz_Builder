@@ -1,6 +1,6 @@
 # Deploying QuizArena
 
-Two ways to run it: everything in Docker on one machine (below), or the pieces on your own hosts. Either way you need PostgreSQL 16, Redis 7 and the Node 24 backend; the frontend is static files.
+Two ways to run it: everything in Docker on one machine (below), or the pieces on your own hosts. For a public server with HTTPS, follow [DEPLOY-AWS.md](./DEPLOY-AWS.md). Either way you need PostgreSQL 16, Redis 7 and the Node 24 backend; the frontend is static files.
 
 ## 1. One machine with Docker Compose
 
@@ -9,7 +9,7 @@ cp .env.example .env        # replace every value; .env is git-ignored
 docker compose up -d --build --wait
 ```
 
-Open `http://localhost:8080`. Compose starts PostgreSQL, Redis, a one-shot `migrate` job (the backend only starts after it succeeds), the backend and an nginx that serves the frontend and forwards `/api` and the WebSocket to the backend. All ports are bound to `127.0.0.1`; put a TLS-terminating proxy in front to publish it. Data lives in the `postgres-data` and `redis-data` volumes. `docker compose down` keeps them, `docker compose down -v` deletes them.
+Open `http://localhost:8080`. Compose starts PostgreSQL, Redis, a one-shot `migrate` job (the backend only starts after it succeeds), the backend and an nginx that serves the frontend and forwards `/api` and the WebSocket to the backend. All ports are bound to `127.0.0.1`. To publish it, use `deploy/aws/`, which adds Caddy with automatic HTTPS. With your own proxy, send `/api` and `/socket.io` to the backend directly: it trusts exactly one proxy, and behind two of them all visitors would share one rate limit. Data lives in the `postgres-data` and `redis-data` volumes. `docker compose down` keeps them, `docker compose down -v` deletes them.
 
 Two backends behind a load balancer, with a kill-one-instance test, are in `deploy/scale/` (see "Scaling" in the README).
 

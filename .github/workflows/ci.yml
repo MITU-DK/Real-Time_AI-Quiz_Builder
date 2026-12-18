@@ -131,3 +131,43 @@ jobs:
             e2e/playwright-report
             e2e/test-results
           retention-days: 7
+
+  # The images and the server setup of deploy/aws, with HTTPS (Caddy signs its own certificate for localhost).
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: docker-compose.yml:deploy/aws/docker-compose.yml
+      SITE_ADDRESS: localhost
+      PUBLIC_URL: https://localhost
+      POSTGRES_PASSWORD: ci-only
+      REDIS_PASSWORD: ci-only
+      JWT_SECRET: ci-only-secret-ci-only-secret-0000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: shellcheck deploy/aws/*.sh
+      - name: Build the images and start the site
+        run: docker compose up -d --build --wait
+      - name: Play a full game through HTTPS
+        working-directory: e2e
+        env:
+          E2E_BASE_URL: https://localhost
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test full-game
+      - name: A backup can be restored
+        env:
+          BACKUP_DIR: /tmp/backups
+        run: |
+          count() { docker compose exec -T postgres psql -U quiz -d quiz -Atc 'SELECT count(*) FROM responses'; }
+          before="$(count)"
+          bash deploy/aws/backup.sh
+          docker compose exec -T postgres psql -U quiz -d quiz -c 'DELETE FROM quizzes'
+          echo yes | bash deploy/aws/restore.sh /tmp/backups/*.dump
+          test "$before" -gt 0 && test "$(count)" = "$before"
+      - name: Show the logs when something failed
+        if: failure()
+        run: docker compose logs --tail 100

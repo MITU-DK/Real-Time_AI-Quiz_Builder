@@ -1,8 +1,9 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 
 // Shared by the end-to-end specs. Only the AI endpoints are faked, in the browser, so no provider key is needed.
-export const API = `http://localhost:${process.env.E2E_API_PORT || '3001'}/api`;
-export const WEB_ORIGIN = `http://localhost:${process.env.E2E_WEB_PORT || '5173'}`;
+const SITE = process.env.E2E_BASE_URL;
+export const API = SITE ? `${SITE}/api` : `http://localhost:${process.env.E2E_API_PORT || '3001'}/api`;
+export const WEB_ORIGIN = SITE ?? `http://localhost:${process.env.E2E_WEB_PORT || '5173'}`;
 
 export const DRAFT = {
   quiz_title: 'E2E Colours',
