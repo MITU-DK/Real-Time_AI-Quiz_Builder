@@ -325,3 +325,22 @@ export interface AssignmentSubmissions {
   assignment: { id: number; code: string; quizTitle: string; deadline: string; open: boolean };
   submissions: AssignmentSubmission[];
 }
+
+// Smart practice
+
+export interface PracticeSource { from: 'homework' | 'game'; code: string; token: string }
+export interface PracticeAdded { practiceToken: string | null; mistakes: number; added: number }
+export interface PracticeCard { id: number; step: number; type: QuestionType; text: string; options: string[]; imageId: string | null }
+export interface PracticeState {
+  due: number;
+  learned: number;
+  total: number;
+  next: { day: string; count: number } | null;
+  card: PracticeCard | null;
+}
+export type PracticeAnswerResult =
+  | { status: 'not_due'; state: PracticeState }
+  | {
+    status: 'accepted'; correct: boolean; correctOptionIndex: number | null; correctAnswer: AnswerKey;
+    explanation: string | null; nextDay: string | null; state: PracticeState;
+  };

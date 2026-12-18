@@ -3,12 +3,16 @@ import { useParams } from 'react-router-dom';
 import Logo from '../components/shared/Logo';
 import QuestionImage from '../components/shared/QuestionImage';
 import AnswerPad from '../components/player/AnswerPad';
+import PractiseMistakes from '../components/player/PractiseMistakes';
+import { loadAttemptToken } from '../services/assignmentApi';
 import { useAssignmentPlay } from './useAssignmentPlay';
 
 // A student plays a homework assignment alone at /a/:code. No account; one question at a time, timed by the server.
 const AssignmentPlayPage = () => {
   const { code = '' } = useParams();
   const { info, loadError, state, formError, feedback, pending, secondsLeft, start, answer } = useAssignmentPlay(code.toUpperCase());
+  const attemptToken = state?.phase === 'finished' ? loadAttemptToken(code) : null;
+  const practiceSource = attemptToken && { from: 'homework' as const, code: code.toUpperCase(), token: attemptToken };
   const [nickname, setNickname] = useState('');
 
   const submit = (event: FormEvent) => {
@@ -71,7 +75,8 @@ const AssignmentPlayPage = () => {
             <h1 className="text-4xl font-extrabold">All done, {state.nickname}!</h1>
             <p className="mt-5 font-display text-6xl font-extrabold">{state.score} pts</p>
             <p className="hint mt-4 text-lg">You answered {state.answered} of {state.total} questions in time.</p>
-            <p className="hint mt-4">Your teacher can see your result. You can close this page.</p>
+            <p className="hint mt-4">Your teacher can see your result.</p>
+            {practiceSource && <PractiseMistakes source={practiceSource} />}
           </section>
         )}
       </div>

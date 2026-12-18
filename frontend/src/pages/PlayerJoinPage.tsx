@@ -1,4 +1,5 @@
 import Logo from '../components/shared/Logo';
+import { loadPracticeToken } from '../services/practice';
 import { usePlayerJoin } from './usePlayerJoin';
 
 const PlayerJoinPage = () => {
@@ -28,6 +29,7 @@ const PlayerJoinPage = () => {
         </form>
 
         <p className="hint mt-5 text-center text-sm">Your nickname is only used for this game.</p>
+        {loadPracticeToken() && <button onClick={() => navigate('/practice')} className="mx-auto mt-3 block font-bold text-white underline underline-offset-4 hover:text-sun">Practise my mistakes</button>}
         <button onClick={() => navigate('/login')} className="mx-auto mt-3 block font-bold text-white underline underline-offset-4 hover:text-sun">Host a game instead</button>
       </div>
     </main>

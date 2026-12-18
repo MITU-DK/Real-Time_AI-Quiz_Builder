@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom';
 import LandingPage from './pages/LandingPage';
 import LibraryPage from './pages/LibraryPage';
 import LibraryQuizPage from './pages/LibraryQuizPage';
+import PracticePage from './pages/PracticePage';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import HostGamePage from './pages/HostGamePage';
@@ -49,6 +50,7 @@ const App = () => {
         <Route path="/library" element={<LibraryPage />} />
         <Route path="/library/:id" element={<LibraryQuizPage />} />
         <Route path="/play" element={<PlayerJoinPage />} />
+        <Route path="/practice" element={<PracticePage />} />
         <Route path="/a/:code" element={<AssignmentPlayPage />} />
         <Route path="/play/:pin" element={<GameScreen back="/play"><PlayerGamePage /></GameScreen>} />
 

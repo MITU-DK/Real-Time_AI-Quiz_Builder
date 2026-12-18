@@ -3,8 +3,9 @@
 
 import { useNavigate } from 'react-router-dom';
 import TeamStandings from '../shared/TeamStandings';
+import PractiseMistakes from './PractiseMistakes';
 import Confetti from '../shared/Confetti';
-import type { LeaderboardEntry, TeamStanding } from '../../types';
+import type { LeaderboardEntry, PracticeSource, TeamStanding } from '../../types';
 
 interface GameOverViewProps {
   finalLeaderboard: LeaderboardEntry[];
@@ -13,9 +14,10 @@ interface GameOverViewProps {
   myScore: number;
   teams: TeamStanding[];
   myTeamIndex: number | null;
+  practiceSource: PracticeSource | null;
 }
 
-const GameOverView = ({ finalLeaderboard, myPlayerId, myNickname, myScore, teams, myTeamIndex }: GameOverViewProps) => {
+const GameOverView = ({ finalLeaderboard, myPlayerId, myNickname, myScore, teams, myTeamIndex, practiceSource }: GameOverViewProps) => {
   const navigate = useNavigate();
   const myRank = finalLeaderboard.findIndex((e) => e.playerId === myPlayerId) + 1;
 
@@ -32,7 +34,8 @@ const GameOverView = ({ finalLeaderboard, myPlayerId, myNickname, myScore, teams
       </div>
 
       <div className="z-10 w-full max-w-sm"><TeamStandings teams={teams} myTeamIndex={myTeamIndex} /></div>
-      <button onClick={() => navigate('/play')} className="btn btn-sun btn-big z-10 mt-8 !border-white">Back to home</button>
+      {practiceSource && <div className="z-10 w-full"><PractiseMistakes source={practiceSource} /></div>}
+      <button onClick={() => navigate('/play')} className="btn btn-ghost z-10 mt-6">Back to home</button>
     </div>
   );
 };

@@ -211,6 +211,15 @@ The engine is deep but the product showed one question type, one game and AI-onl
 - **`/` is now a landing page** with a question to play; signing in moved to `/login`.
 - **Not included:** reporting or moderating what teachers publish. It is needed before opening the site to strangers.
 
+### D4 decisions
+
+- **For students, after a live game or homework.** "Practise my mistakes" collects every question they got wrong or did not answer, from finished games and finished homework only, into one list.
+- **The rule, in one table.** A question first comes back after 1 day. Right: it comes back after 3 days, then after 7 days, and the third right answer means learned. Wrong at any point: back to 1 day.
+- **Days are calendar days where the student is,** not 24-hour periods: someone who practised at 8 pm can go on at 7 pm the next day. The browser sends its date, and the server accepts only a date that is today somewhere on Earth.
+- **No account.** A list belongs to a random token kept in the browser; the server stores only its hash, and no name. Some browsers clear storage after a week without a visit, which is as long as the last wait, so the student can save a personal link. The token is in the part of the address after `#`, which browsers do not send to servers.
+- **One answer moves a question one step.** The list row is locked, and a question that is not due any more is refused, so a double tap cannot skip a step.
+- **A list nobody opened for 180 days is deleted,** and a student can delete theirs at any time. Rejected: reminders by email (would need an address from a child) and a teacher view of practice (it is the student's own).
+
 ---
 
 ## How we work (anti-drift rules)
@@ -256,7 +265,7 @@ The engine is deep but the product showed one question type, one game and AI-onl
 | D1 Quiz builder | Done 2026-12-18. Migration 007, five question types graded in SQL, versions of played quizzes, images, one-question AI rewrite, builder UI, E2E |
 | D2 Heist mode | Done 2026-12-18. Migration 008, chests and thefts, `heist` phase, score view, race tests, lobby switch, screens, E2E |
 | D3 Public library | Done 2026-12-18. Migration 009, publish, search, preview without answers, copy, landing page, E2E |
-| D4 | Planned |
+| D4 Smart practice | Done 2026-12-18. Migration 010, practice list without an account, 1/3/7 day rule, buttons after games and homework, E2E |
 
 ## Left to the builder
 

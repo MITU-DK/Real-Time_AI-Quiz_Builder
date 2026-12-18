@@ -45,6 +45,12 @@ test('a host runs a full game for two players and the standings match the stored
   expect([first.nickname, second.nickname]).toEqual(['Ann', 'Bob']);
   expect(first.score).toBeGreaterThan(second.score);
 
+  // Bob's one mistake goes on his practice list; Ann has nothing to practise.
+  await ann.getByRole('button', { name: 'Practise my mistakes' }).click();
+  await expect(ann.getByText('You got every question right. There is nothing to practise.')).toBeVisible();
+  await bob.getByRole('button', { name: 'Practise my mistakes' }).click();
+  await expect(bob.getByText('1 question comes back tomorrow.')).toBeVisible();
+
   // The report counts exactly what was played.
   const report = await (await page.request.get(`${API}/game/${pin}/report`, { headers })).json();
   expect(report.questions.map((q: { answered: number }) => q.answered)).toEqual([2, 2, 2]);

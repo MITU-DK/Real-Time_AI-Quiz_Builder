@@ -35,7 +35,8 @@ const PlayerGamePage = () => {
     teams,
     myTeamIndex,
     streakText,
-    explanation
+    explanation,
+    practiceSource
   } = usePlayerGame();
 
   if (countdown !== null) {
@@ -86,6 +87,7 @@ const PlayerGamePage = () => {
         myScore={myScore}
         teams={teams}
         myTeamIndex={myTeamIndex}
+        practiceSource={practiceSource}
       />
     );
   } else {
