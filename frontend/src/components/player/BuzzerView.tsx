@@ -1,65 +1,34 @@
-// Player: BuzzerView 
-// Active question pad — shows the question text, synced timer, and 4 large
-// colored buttons for the player to tap their answer.
-// Layout mirrors the host's QuestionView for a consistent experience.
+// Player: BuzzerView
+// The answer pad: the question on top and the answer pad filling the rest of the phone, in a thumb's reach.
 
 import TimerBar from '../shared/TimerBar';
-import { OPTION_STYLES } from '../../constants/optionStyles';
-import type { QuestionStartPayload } from '../../types';
+import QuestionImage from '../shared/QuestionImage';
+import AnswerPad from './AnswerPad';
+import type { PlayerAnswer, QuestionStartPayload } from '../../types';
 
 interface BuzzerViewProps {
   question: QuestionStartPayload;
   timeRemaining: number;
-  onAnswer: (index: number) => void;
+  pending: boolean;
+  onAnswer: (answer: PlayerAnswer) => void;
 }
 
-const BuzzerView = ({ question, timeRemaining, onAnswer }: BuzzerViewProps) => {
+const BuzzerView = ({ question, timeRemaining, pending, onAnswer }: BuzzerViewProps) => {
   const seconds = Math.ceil(timeRemaining);
   const progress = (timeRemaining / question.timeLimitSeconds) * 100;
-  const isUrgent = seconds <= 5;
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
-      {/* Timer bar at very top */}
+    <div className="live on-ink flex h-screen flex-col" style={{ height: '100dvh' }}>
       <TimerBar seconds={seconds} progress={progress} />
-
-      {/* Countdown number — same style as host */}
-      <div className="text-center py-2 shrink-0">
-        <span className={`text-3xl font-bold font-[Outfit] ${isUrgent ? 'text-red-500' : 'text-slate-700'}`}>
-          {seconds}
-        </span>
+      <div className="flex items-start justify-between gap-3 px-5 pt-4">
+        <p className="font-display text-lg font-bold text-white/80">Question {question.questionIndex + 1}</p>
+        <span className={`tile-digit text-4xl ${seconds <= 5 ? '!bg-answer-red !text-white' : ''}`} role="timer" aria-label={`${seconds} seconds left`}>{seconds}</span>
       </div>
+      <h2 className="px-5 pt-2 text-[1.65rem] font-extrabold leading-tight sm:mx-auto sm:max-w-3xl sm:text-center sm:text-4xl">{question.questionText}</h2>
 
-      <div className="flex-1 flex flex-col items-center justify-center p-8">
-
-        {/* Question card — mirrors host */}
-        <div className="bg-slate-50 rounded-2xl p-8 max-w-3xl w-full text-center mb-8 border border-slate-100">
-          <p className="text-xs text-slate-400 mb-2 uppercase tracking-widest">
-            Question {question.questionIndex + 1}
-          </p>
-          <h2 className="text-2xl font-bold text-slate-800 font-[Outfit]">
-            {question.questionText}
-          </h2>
-        </div>
-
-        {/* Answer buttons */}
-        <div className="grid grid-cols-2 gap-4 max-w-3xl w-full">
-          {OPTION_STYLES.map((style, i) => (
-            <button
-              key={i}
-              onClick={() => onAnswer(i)}
-              className={`${style.bg} ${style.activeBg} rounded-2xl flex items-center gap-3 text-white shadow-lg active:scale-95 transition-all p-6 cursor-pointer hover:-translate-y-1 hover:shadow-xl`}
-            >
-              <span className="text-2xl">{style.label}</span>
-              <span className="text-lg font-medium text-left">{question.options[i]}</span>
-            </button>
-          ))}
-        </div>
-
-        <p className="text-sm text-slate-400 mt-6">
-          Up to {question.points} pts • {question.timeLimitSeconds}s
-        </p>
-      </div>
+      <QuestionImage id={question.imageId} className="mt-3 max-h-[24vh] max-w-[92vw]" />
+      <AnswerPad key={question.questionIndex} fill type={question.type} options={question.options} disabled={timeRemaining <= 0} pending={pending} onAnswer={onAnswer} />
+      <p className="hint pb-3 pt-2 text-center text-sm">{pending ? 'Sending your answer…' : `Up to ${question.points} points`}</p>
     </div>
   );
 };

@@ -1,75 +1,59 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { connectSocket } from '../services/socket';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { connectSocket, disconnectSocket } from '../services/socket';
 import { useGameStore } from '../store/useGameStore';
 
+interface Registration { playerId: number; nickname: string; pin: string; resumeToken: string }
+
 export const usePlayerJoin = () => {
-  const [pin, setPin] = useState('');
+  const [params] = useSearchParams();
+  const [pin, setPin] = useState(() => (params.get('pin') ?? '').replace(/\D/g, '').slice(0, 6));
   const [nickname, setNickname] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
-  const setStorePin = useGameStore((s) => s.setPin);
-  const setMyPlayer = useGameStore((s) => s.setMyPlayer);
-  const setPhase = useGameStore((s) => s.setPhase);
-
+  const cleanup = useRef<() => void>(() => {});
   const navigate = useNavigate();
+  useEffect(() => () => cleanup.current(), []);
 
-  const handleJoin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!pin.trim() || !nickname.trim()) return;
+  const handleJoin = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (loading || !pin.trim() || !nickname.trim()) return;
+    cleanup.current();
     setError('');
     setLoading(true);
-
+    const key = `join:${pin}:${nickname.trim()}`;
+    const resumeToken = sessionStorage.getItem(key) ?? Array.from(crypto.getRandomValues(new Uint8Array(32)),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    sessionStorage.setItem(key, resumeToken);
     const socket = connectSocket();
-
-    // Clean up any existing listeners from previous failed attempts
-    socket.off('player_joined');
-    socket.off('error');
-
-    // Listen for success (player_joined) to know our playerId
-    const handlePlayerJoined = (data: any) => {
-      // Check if this is us (latest joiner matches our nickname)
-      if (data.nickname === nickname.trim()) {
-        // Remove listeners to prevent memory leaks in the game page
-        socket.off('player_joined', handlePlayerJoined);
-        socket.off('error');
-
-        setStorePin(pin.trim());
-        setMyPlayer(data.playerId, nickname.trim());
-        setPhase('lobby');
-
-        // Persist for reconnection (using sessionStorage to isolate tabs)
-        sessionStorage.setItem('player_nickname', nickname.trim());
-        sessionStorage.setItem('player_id', data.playerId.toString());
-
-        // NTP sync
-        socket.emit('sync_time', { t0: Date.now() });
-
-        navigate(`/play/${pin.trim()}`);
-      }
-    };
-
-    socket.on('player_joined', handlePlayerJoined);
-
-    // Listen for errors
-    socket.on('error', (msg: string) => {
-      setError(msg);
+    const fail = (message: string) => {
+      cleanup.current();
+      setError(message);
       setLoading(false);
-    });
-
-    // Emit join
-    socket.emit('join_room', { pin: pin.trim(), nickname: nickname.trim() });
+    };
+    const offline = () => fail('Could not connect. Check your connection and try again.');
+    const registered = (data: Registration) => {
+      if (data.pin !== pin || data.resumeToken !== resumeToken) return;
+      cleanup.current();
+      useGameStore.getState().resetGame();
+      sessionStorage.setItem(`player:${pin}`, JSON.stringify(data));
+      sessionStorage.removeItem(key);
+      navigate(`/play/${pin}`);
+    };
+    const timer = window.setTimeout(() => fail('Joining timed out. Try again.'), 8000);
+    cleanup.current = () => {
+      clearTimeout(timer);
+      socket.off('player_registered', registered);
+      socket.off('error', fail);
+      socket.off('connect_error', offline);
+      disconnectSocket();
+      cleanup.current = () => {};
+    };
+    socket.on('player_registered', registered);
+    socket.once('error', fail);
+    socket.once('connect_error', offline);
+    socket.emit('join_room', { pin, nickname: nickname.trim(), resumeToken });
   };
 
-  return {
-    pin,
-    setPin,
-    nickname,
-    setNickname,
-    error,
-    loading,
-    handleJoin,
-    navigate
-  };
+  return { pin, setPin, nickname, setNickname, error, loading, handleJoin, navigate };
 };

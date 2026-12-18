@@ -1,137 +1,74 @@
-import { Namespace, Socket } from 'socket.io';
-import { redis } from '../../config/redis';
+import { logger } from '../../services/logger';
 import pool from '../../db/pool';
-import {
-  ServerToClientEvents,
-  ClientToServerEvents,
-  SocketData,
-} from '../../types';
+import { GameNamespace, GameSocket } from '../../types';
 import { endQuestion } from './endQuestion';
+import { hostRoom } from '../../services/presence';
 
-type GameNamespace = Namespace<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
-type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
-
-export const handleSubmitAnswer = (namespace: GameNamespace, socket: GameSocket): void => {
-
-  // Called by a player when they tap an answer option.
-  socket.on('submit_answer', async ({ pin, questionIndex, selectedOptionIndex }) => {
+export function handleSubmitAnswer(namespace: GameNamespace, socket: GameSocket) {
+  socket.on('submit_answer', async (payload, acknowledge) => {
+    const membership = socket.data.playerSession;
+    if (!membership || membership.pin !== payload?.pin) {
+      socket.emit('error', 'You are not registered in this game.');
+      return;
+    }
+    const { sessionId, playerId, pin } = membership;
+    const { questionIndex, selectedOptionIndex = null, answer = null } = payload;
+    const given = JSON.stringify(answer ?? selectedOptionIndex);
 
     try {
-
-      const playerId = socket.data.playerId;
-
-      if (!playerId) {
-        socket.emit('error', 'You are not registered in this game.');
-        return;
-      }
-
-      // 1. Read the current session state from Redis (single HGETALL)
-      const state = await redis.hgetall(`session:${pin}:state`);
-
-      if (!state || !state.t_deadline) {
-        // No active question — either game hasn't started or already ended
-        return;
-      }
-
-      // 2. Guard against stale answers (player submitting for the PREVIOUS question)
-      if (parseInt(state.question_index, 10) !== questionIndex) {
-        return; // silently discard
-      }
-
-      const tDeadline = parseInt(state.t_deadline, 10);
-      const tStart = parseInt(state.t_start, 10);
-      const sessionId = parseInt(state.session_id, 10);
-
-      // 3. SERVER-SIDE DEADLINE CHECK
-      //    If the answer arrives after the deadline, award 0 points and reject.
-      //    This is the anti-cheat: the client's visual timer doesn't matter.
-      const arrivalTime = Date.now();
-      if (arrivalTime > tDeadline) {
-        console.log(`[game] Late submission from player ${playerId} in room ${pin}. Rejected.`);
-        return;
-      }
-
-      // 4. Look up the correct answer from the DB (never trust Redis for this)
-      const questionResult = await pool.query(
-        `SELECT q.id, q.correct_option_index, q.time_limit_seconds, q.points
-         FROM questions q
-         JOIN quizzes qz ON qz.id = q.quiz_id
-         JOIN game_sessions gs ON gs.quiz_id = qz.id
-         WHERE gs.id = $1
-         ORDER BY q.question_order ASC LIMIT 1 OFFSET $2`, [sessionId, questionIndex]
+      // The shared row lock orders accepted responses before the exclusive round close.
+      // Scoring uses the database clock and immutable question settings.
+      // An answer that does not fit the question grades as NULL and is not stored, so it costs the player nothing.
+      // A run of consecutive correct answers adds +50 per answer after the first, capped at +150. The bonus is
+      // folded into points_awarded (so every score sum stays right) and kept in streak/streak_bonus for reproducibility.
+      const accepted = await pool.query(
+        `WITH active AS (
+           SELECT gs.id, q.id AS question_id, q.quiz_id, q.points,
+                  grade_answer(q.type, q.correct_option_index, q.answer, q.options, $4::jsonb) AS correct, q.time_limit_seconds,
+                  GREATEST(0, q.time_limit_seconds * 1000 -
+                    FLOOR(EXTRACT(EPOCH FROM gs.due_at - statement_timestamp()) * 1000)::int) AS elapsed
+           FROM game_sessions gs JOIN questions q ON q.quiz_id = gs.quiz_id AND q.question_order = $3
+           WHERE gs.id = $1 AND gs.phase = 'question' AND gs.current_question_index = $3
+             AND gs.due_at >= statement_timestamp() FOR SHARE OF gs
+         ), scored AS (
+           SELECT a.*,
+                  COALESCE((SELECT r.streak FROM responses r JOIN questions pq ON pq.id = r.question_id
+                             WHERE r.participant_id = $2 AND pq.quiz_id = a.quiz_id AND pq.question_order = $3 - 1
+                               AND r.is_correct), 0) AS previous_streak
+           FROM active a
+         )
+         INSERT INTO responses (session_id, participant_id, question_id, selected_option_index, given,
+                                is_correct, response_time_ms, points_awarded, streak, streak_bonus)
+         SELECT id, $2, question_id, $5::int, CASE WHEN $5::int IS NULL THEN $4::jsonb END, correct, elapsed,
+                CASE WHEN correct THEN FLOOR(points * (1 - elapsed / (2000.0 * time_limit_seconds))) + LEAST(150, 50 * previous_streak) ELSE 0 END,
+                CASE WHEN correct THEN previous_streak + 1 ELSE 0 END,
+                CASE WHEN correct THEN LEAST(150, 50 * previous_streak) ELSE 0 END
+         FROM scored WHERE correct IS NOT NULL ON CONFLICT (participant_id, question_id) DO NOTHING RETURNING question_id`,
+        [sessionId, playerId, questionIndex, given, selectedOptionIndex]
       );
-
-      if (questionResult.rows.length === 0) return;
-
-      const {
-        id: questionId,
-        correct_option_index,
-        time_limit_seconds,
-        points: pMax,
-      } = questionResult.rows[0];
-
-      const isCorrect = selectedOptionIndex === correct_option_index;
-
-      // 5. SCORE DECAY FORMULA (only for correct answers within the window)
-      //    Score = floor( (1 - R_time / (2 * Q_timer)) * P_max )
-      //    Where:
-      //      R_time   = milliseconds elapsed since the question started
-      //      Q_timer  = total question duration in milliseconds
-      //      P_max    = max points for this question (from DB)
-      //
-      //    This guarantees:
-      //      - Answer immediately → P_max points (e.g. 1000)
-      //      - Answer at the last ms → P_max * 0.5 (e.g. 500)
-      let pointsAwarded = 0;
-      if (isCorrect) {
-        const rTime = arrivalTime - tStart;          // how long the player took (ms)
-        const qTimer = time_limit_seconds * 1000;     // total window (ms)
-        pointsAwarded = Math.floor((1 - rTime / (2 * qTimer)) * pMax);
-        // Clamp to a minimum of half the max (edge case: answer right at deadline)
-        pointsAwarded = Math.max(pointsAwarded, Math.floor(pMax / 2));
+      if (!accepted.rowCount) {
+        const previous = await pool.query(
+          `SELECT COALESCE(r.given, to_jsonb(r.selected_option_index)) AS choice FROM responses r JOIN questions q ON q.id = r.question_id
+           WHERE r.session_id = $1 AND r.participant_id = $2 AND q.question_order = $3`,
+          [sessionId, playerId, questionIndex]
+        );
+        acknowledge?.({ pin, questionIndex, status: previous.rowCount ? 'duplicate' : 'closed',
+          choice: previous.rows[0]?.choice ?? null });
+        return;
       }
-
-      // 6. Atomically update the player's cumulative score in the Redis sorted set.
-      //    ZINCRBY is O(log N) and thread-safe.
-      if (pointsAwarded > 0) {
-        await redis.zincrby(`session:${pin}:leaderboard`, pointsAwarded, playerId.toString());
-      }
-
-      // 7. Write this answer to the responses table in PostgreSQL for post-game analysis
-      await pool.query(
-        `INSERT INTO responses
-           (session_id, participant_id, question_id, selected_option_index, is_correct, response_time_ms, points_awarded)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (participant_id, question_id) DO NOTHING`,
-        [sessionId, playerId, questionId, selectedOptionIndex, isCorrect, arrivalTime - tStart, pointsAwarded]
+      acknowledge?.({ pin, questionIndex, status: 'accepted', choice: answer ?? selectedOptionIndex });
+      const counts = await pool.query(
+        `SELECT (SELECT COUNT(*)::int FROM responses WHERE session_id = $1 AND question_id = $2) AS answers,
+                (SELECT COUNT(*)::int FROM participants WHERE session_id = $1) AS players`,
+        [sessionId, accepted.rows[0].question_id]
       );
-
-      console.log(`[game] Player ${playerId} answered Q${questionIndex} in room ${pin}. Correct: ${isCorrect}. Points: ${pointsAwarded}`);
-
-      // 8. Increment the answer counter for this question
-      const answerCount = await redis.hincrby(`session:${pin}:state`, 'answer_count', 1);
-      namespace.to(pin).emit('answer_count_updated', { answerCount });
-
-      // 9. EARLY TERMINATION CHECK
-      //    If every connected player has answered, end the question immediately.
-      const totalPlayers = await redis.scard(`room:${pin}:presence`);
-
-      if (answerCount >= totalPlayers) {
-
-        console.log(`[game] All ${totalPlayers} players answered in room ${pin}. Ending question early.`);
-
-        // Remove from the scheduler's set so it doesn't fire again
-        await redis.zrem('game_updates', pin);
-
-        // End the question (shows leaderboard, then advances)
-        await endQuestion(namespace, pin);
-      }
-
-    }
-    catch (err) {
-      console.error('[game] submit_answer error:', err);
+      const { answers, players } = counts.rows[0];
+      // Only the host screen renders the tally, so it is not fanned out to every player.
+      namespace.to(hostRoom(pin)).emit('answer_count_updated', { answerCount: answers, questionIndex });
+      if (answers >= players) await endQuestion(namespace, pin, sessionId, questionIndex);
+    } catch (error) {
+      logger.error('answer_failed', { sessionId, participantId: playerId, questionIndex, err: error });
       socket.emit('error', 'Failed to process your answer.');
     }
-
   });
-};
+}

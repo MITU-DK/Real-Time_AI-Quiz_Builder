@@ -1,73 +1,46 @@
-import { Namespace } from 'socket.io';
-import { redis } from '../../config/redis';
 import pool from '../../db/pool';
-import { ServerToClientEvents, ClientToServerEvents, SocketData, QuestionRow, } from '../../types';
+import { GameNamespace } from '../../types';
+import { logger } from '../../services/logger';
+import { storeFinalRanks } from '../../services/standings';
 
-type GameNamespace = Namespace<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
-
-// Exported so that endQuestion.ts can call it after the 5s inter-question delay.
-// Broadcasts `question_start` to all players in the room and stores the deadline in Redis 
-// so both submit_answer and the scheduler can reference it.
-
-export const advanceToQuestion = async (namespace: GameNamespace, pin: string, questionIndex: number, sessionId: number, totalQuestions: number,): Promise<void> => {
-
-  // 1. Load the question at the given index from PostgreSQL
-  //Find  question at position 'questionIndex' for the quiz with current sessionId.
-  const result = await pool.query<QuestionRow>(
-    `SELECT q.* FROM questions q
-     JOIN quizzes qz ON qz.id = q.quiz_id JOIN game_sessions gs ON gs.quiz_id = qz.id
-     WHERE gs.id = $1 ORDER BY q.question_order ASC LIMIT 1 OFFSET $2`, [sessionId, questionIndex]
+export async function advanceToQuestion(namespace: GameNamespace, pin: string, sessionId: number, index: number) {
+  const result = await pool.query(
+    `UPDATE game_sessions gs SET phase = 'question',
+       due_at = date_trunc('milliseconds', clock_timestamp()) + q.time_limit_seconds * interval '1 second'
+     FROM questions q WHERE gs.id = $1 AND gs.current_question_index = $2
+       AND gs.phase IN ('countdown','results') AND gs.status = 'in_progress'
+       AND q.quiz_id = gs.quiz_id AND q.question_order = $2
+     RETURNING q.type, q.image_id, q.question_text, q.options, q.time_limit_seconds, q.points, gs.due_at,
+       (SELECT COUNT(*)::int FROM participants WHERE session_id = gs.id) AS players`, [sessionId, index]
   );
-
-  if (result.rows.length === 0) {
-    console.error(`[game] No question at index ${questionIndex} for session ${sessionId}`);
-    return;
-  }
-
-  const question = result.rows[0];
-
-  // 2. Calculate the absolute deadline
-  //    T_deadline is the exact UTC millisecond when this question closes.
-  //    Storing in redis so both the scheduler and submit_answer can read it.
-  const tStart = Date.now();
-  const tDeadline = tStart + question.time_limit_seconds * 1000;
-
-  // 3. Write the session state into Redis
-  //    - question_index   → which question we're on (for endQuestion to read)
-  //    - t_start          → when this question began (for score decay math)
-  //    - t_deadline       → when answers stop being accepted
-  //    - answer_count     → incremented by each submit_answer (for early termination)
-  //    - session_id       → so endQuestion can query the DB without extra lookups
-  //    - total_questions  → so endQuestion knows when to stop
-  await redis.hset(`session:${pin}:state`, {
-    question_index: questionIndex.toString(),
-    t_start: tStart.toString(),
-    t_deadline: tDeadline.toString(),
-    answer_count: '0',
-    session_id: sessionId.toString(),
-    total_questions: totalQuestions.toString(),
-  });
-
-  // 4. Update the current_question_index in the DB
-  await pool.query(
-    `UPDATE game_sessions SET current_question_index = $1 WHERE id = $2`, [questionIndex, sessionId]
-  );
-
-  // 5. Register this room's deadline in the scheduler's sorted set.
-  //    The scheduler checks this every 100ms and calls endQuestion when time is up.
-  //    Score is the T_deadline value so ZRANGEBYSCORE can find expired rooms.
-  await redis.zadd('game_updates', tDeadline, pin);
-
-  // 6. Broadcast the question to everyone in the room.
-  //    We intentionally do NOT send correct_option_index — that stays server-side.
+  const q = result.rows[0];
+  if (!q) { await finishIfNoQuestion(sessionId, index); return; }
   namespace.to(pin).emit('question_start', {
-    questionIndex,
-    questionText: question.question_text,
-    options: question.options as string[],
-    timeLimitSeconds: question.time_limit_seconds,
-    points: question.points,
-    tDeadline,
+    playerCount: q.players, questionIndex: index, questionText: q.question_text, type: q.type, imageId: q.image_id, options: q.options,
+    timeLimitSeconds: q.time_limit_seconds, points: q.points, tDeadline: q.due_at.getTime(),
   });
+}
 
-  console.log(`[game] Question ${questionIndex} started for room ${pin}. Deadline: ${new Date(tDeadline).toISOString()}`);
-};
+// If nothing matched, usually another instance already moved the session on, which needs no action. But a session can
+// also be stranded: waiting to start a question that does not exist (a legacy game, or a quiz that lost a question). Left
+// alone, it stays due and the scheduler retries it every 100 ms for ever. Such a game is ended from the answers it has.
+async function finishIfNoQuestion(sessionId: number, index: number) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const ended = await client.query(
+      `UPDATE game_sessions SET status = 'game_finished', phase = 'final', finished_at = NOW(), due_at = clock_timestamp()
+       WHERE id = $1 AND status = 'in_progress' AND phase IN ('countdown','results') AND current_question_index = $2
+         AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.quiz_id = game_sessions.quiz_id AND q.question_order = $2)`,
+      [sessionId, index]);
+    if (!ended.rowCount) { await client.query('ROLLBACK'); return; }
+    await storeFinalRanks(client, sessionId);
+    await client.query('COMMIT');
+    logger.warn('stranded_game_finished', { sessionId, questionIndex: index });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}

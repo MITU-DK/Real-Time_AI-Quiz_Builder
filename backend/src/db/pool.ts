@@ -1,4 +1,5 @@
 import { Pool, PoolClient } from "pg";
+import { logger } from "../services/logger";
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -30,13 +31,11 @@ export const verifyDatabaseConnection = async (): Promise<void> => {
   let client: PoolClient | null = null;
   try {
     client = await pool.connect();
-    const result = await client.query("SELECT NOW() as current_time");
-    console.log(
-      `✅ [DB] PostgreSQL connected. Server time: ${result.rows[0].current_time}`
-    );
+    await client.query("SELECT 1");
+    logger.info("postgres_connected");
   }
   catch (error) {
-    console.error("❌ [DB] FATAL: Could not connect to PostgreSQL:", error);
+    logger.error("postgres_unreachable", { err: error });
     process.exit(1);
   }
   finally {

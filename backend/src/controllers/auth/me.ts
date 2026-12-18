@@ -1,3 +1,4 @@
+import { logger } from '../../services/logger';
 import { Request, Response } from "express";
 import pool from "../../db/pool";
 import { UserRow } from "../../types";
@@ -30,7 +31,7 @@ export const getMe = async (req: Request, res: Response): Promise<void> => {
       display_name: user.display_name,
     });
   } catch (error) {
-    console.error("[Auth] getMe error:", error);
+    logger.error('profile_read_failed', { err: error });
     res.status(500).json({ error: "Internal server error." });
   }
 };

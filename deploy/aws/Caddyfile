@@ -1,0 +1,24 @@
+# Caddy gets and renews the certificate for SITE_ADDRESS by itself, and sends http:// to https://.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+
+	# Straight to the backend, not through the frontend's nginx: the backend trusts exactly one proxy, so with a second one
+	# in between every visitor would look like the same address and share one rate limit.
+	@backend path /api/* /socket.io/* /health /ready
+	handle @backend {
+		reverse_proxy backend:3001 {
+			lb_try_duration 15s # a backend that is restarting for an update makes a request wait, not fail
+		}
+	}
+	handle {
+		reverse_proxy frontend:8080 {
+			lb_try_duration 15s
+		}
+	}
+}

@@ -7,7 +7,13 @@
 import { useEffect } from 'react';
 import { getSocket } from '../services/socket';
 import { useGameStore } from '../store/useGameStore';
+import { haulLines } from '../services/heist';
 import type {
+  GameMode,
+  HeistChest,
+  HeistEndPayload,
+  HeistMovePayload,
+  TeamAssignment,
   PlayerJoinedPayload,
   PlayerLeftPayload,
   QuestionStartPayload,
@@ -17,9 +23,12 @@ import type {
   ReconciliationPayload,
 } from '../types';
 
-export const useGameSocket = () => {
+const CLOSED_CHEST: HeistChest = { picked: null, boxes: null, gained: 0, stolen: 0, victim: null, done: false };
+
+export const useGameSocket = (pin: string | undefined, token?: string | null) => {
   useEffect(() => {
     const socket = getSocket();
+    let resultsTimer: ReturnType<typeof setTimeout>;
 
     //Lobby: player joined / left
     socket.on('player_joined', (data: PlayerJoinedPayload) => {
@@ -39,6 +48,14 @@ export const useGameSocket = () => {
       }));
     });
 
+    //Teams: the lobby split changed
+    socket.on('teams_updated', (data: { teamCount: number; assignments: TeamAssignment[] }) => {
+      useGameStore.setState({
+        teamCount: data.teamCount,
+        assignments: Object.fromEntries(data.assignments.map(a => [a.playerId, a.teamIndex])),
+      });
+    });
+
     //NTP clock sync
     socket.on('sync_time_response', (data: SyncTimeResponsePayload) => {
       const t3 = Date.now();
@@ -49,18 +66,25 @@ export const useGameSocket = () => {
     //Game loop: new question arrives
     socket.on('question_start', (data: QuestionStartPayload) => {
       useGameStore.setState({
-        phase: 'question',
+        phase: 'question', pending: false, error: '',
         currentQuestion: data,
         tDeadline: data.tDeadline,
         myAnswer: null,
         isLocked: false,
         answerCount: 0,
+        heist: null,
+        haul: [],
         correctOptionIndex: null,
+        correctAnswer: null,
+        myCorrect: false,
+        explanation: null,
       });
     });
 
-    socket.on('answer_count_updated', (data: { answerCount: number }) => {
-      useGameStore.setState({ answerCount: data.answerCount });
+    socket.on('answer_count_updated', (data: { answerCount: number; questionIndex: number }) => {
+      const state = useGameStore.getState();
+      if (state.phase === 'question' && state.currentQuestion?.questionIndex === data.questionIndex)
+        useGameStore.setState({ answerCount: Math.max(state.answerCount, data.answerCount) });
     });
 
     //Game loop: question ends, show results then auto-transition to leaderboard
@@ -69,19 +93,43 @@ export const useGameSocket = () => {
       const myEntry = data.leaderboard.find((e) => e.playerId === myId);
 
       useGameStore.setState({
-        phase: 'results',
+        phase: 'results', pending: false, error: '',
         correctOptionIndex: data.correctOptionIndex,
+        correctAnswer: data.correctAnswer,
+        myCorrect: (myEntry?.streak ?? 0) > 0,   // a right answer always makes the streak at least 1
+        explanation: data.explanation ?? null,
+        heist: data.heist && { chests: data.heist.chests, finished: 0, mine: (myEntry?.streak ?? 0) > 0 ? CLOSED_CHEST : null, targets: [], note: '', feed: [] },
+        tDeadline: data.heist?.tDeadline ?? useGameStore.getState().tDeadline,
         leaderboard: data.leaderboard,
+        teams: data.teams,
         myScore: myEntry?.score ?? useGameStore.getState().myScore,
       });
 
-      // Auto-advance to leaderboard view after 3 seconds
-      setTimeout(() => {
+      // After 3 seconds: the chests in a heist, otherwise the leaderboard
+      clearTimeout(resultsTimer);
+      resultsTimer = setTimeout(() => {
         if (useGameStore.getState().phase === 'results') {
-          useGameStore.setState({ phase: 'leaderboard' });
+          useGameStore.setState({ phase: data.heist ? 'heist' : 'leaderboard' });
         }
       }, 3000);
 
+    });
+
+    //Heist: the host's choice of game, the running commentary, and the end
+    socket.on('mode_updated', (data: { mode: GameMode }) => useGameStore.setState({ mode: data.mode }));
+    socket.on('heist_move', (data: HeistMovePayload) => {
+      useGameStore.setState(({ heist }) => (heist
+        ? { heist: { ...heist, chests: data.chests, finished: Math.max(heist.finished, data.finished), feed: [{ ...data, id: heist.feed.length }, ...heist.feed] } } : {}));
+    });
+    socket.on('heist_end', (data: HeistEndPayload) => {
+      clearTimeout(resultsTimer);
+      const { myPlayerId, myScore } = useGameStore.getState();
+      useGameStore.setState({
+        phase: 'leaderboard', pending: false, error: '', heist: null,
+        haul: haulLines(data.moves, data.leaderboard, myPlayerId),
+        leaderboard: data.leaderboard, teams: data.teams,
+        myScore: data.leaderboard.find(entry => entry.playerId === myPlayerId)?.score ?? myScore,
+      });
     });
 
     //Game over
@@ -89,17 +137,18 @@ export const useGameSocket = () => {
       useGameStore.setState({
         phase: 'game_over',
         finalLeaderboard: data.finalLeaderboard,
+        teams: data.teams,
+        myScore: data.finalLeaderboard.find(entry => entry.playerId === useGameStore.getState().myPlayerId)?.score ?? 0,
       });
     });
 
     //Host confirmation — clear stale player list from any previous session
-    socket.on('joined_as_host', (data: { totalPlayers: number }) => {
-      useGameStore.setState({ totalPlayers: data.totalPlayers, phase: 'lobby', players: [] });
-    });
+    const offline = () => useGameStore.setState({ error: 'Connection interrupted. Reconnecting…', pending: false });
+    socket.on('disconnect', offline);
+    socket.on('connect_error', offline);
 
-    //Error
     socket.on('error', (message: string) => {
-      console.error('[Socket Error]', message);
+      useGameStore.setState({ error: message, pending: false });
     });
 
     // Reconciliation: player rejoined after network dropout.
@@ -107,45 +156,37 @@ export const useGameSocket = () => {
     // If activeQuestion is present, they reconnected mid-question —
     // render the live question immediately so they don't see a blank screen.
     socket.on('reconciled', (data: ReconciliationPayload) => {
-      const update: Record<string, unknown> = {
-        myScore: data.score,
-      };
-
-      if (data.activeQuestion) {
-        // Mid-question reconnect: restore the question UI with remaining time
-        update.phase = 'question';
-        update.currentQuestion = {
-          questionIndex: data.currentQuestionIndex,
-          questionText: data.activeQuestion.questionText,
-          options: data.activeQuestion.options,
-          timeLimitSeconds: 0, // not needed — we use tDeadline for the timer
-          points: data.activeQuestion.points,
-          tDeadline: data.activeQuestion.tDeadline,
-        };
-        update.tDeadline = data.activeQuestion.tDeadline;
-        update.myAnswer = null;
-        update.isLocked = false;
-      } else {
-        // Reconnected between questions — just restore score, keep current phase
-        update.phase = 'lobby';
-      }
-
-      useGameStore.setState(update);
+      useGameStore.setState({
+        phase: data.phase, pending: false, error: '', players: data.players, totalPlayers: data.players.length,
+        currentQuestion: data.question, tDeadline: data.heist?.tDeadline ?? data.question?.tDeadline ?? 0,
+        mode: data.mode, haul: [], heist: data.heist && { ...data.heist, note: '', feed: [] },
+        myAnswer: data.myAnswer, isLocked: data.myAnswer !== null, myScore: data.myScore,
+        answerCount: data.answerCount, correctOptionIndex: data.correctOptionIndex, correctAnswer: data.correctAnswer, myCorrect: data.myCorrect ?? false, explanation: data.explanation ?? null,
+        leaderboard: data.leaderboard, finalLeaderboard: data.phase === 'game_over' ? data.leaderboard : [],
+        teamCount: data.teamCount, teams: data.teams,
+        assignments: Object.fromEntries(data.assignments.map(a => [a.playerId, a.teamIndex])),
+      });
     });
 
     //Cleanup: remove all listeners when the page unmounts
     return () => {
+      clearTimeout(resultsTimer);
       socket.off('player_joined');
       socket.off('player_left');
+      socket.off('teams_updated');
       socket.off('sync_time_response');
       socket.off('question_start');
       socket.off('answer_count_updated');
       socket.off('question_end');
+      socket.off('mode_updated');
+      socket.off('heist_move');
+      socket.off('heist_end');
       socket.off('game_over');
-      socket.off('joined_as_host');
+      socket.off('disconnect', offline);
+      socket.off('connect_error', offline);
       socket.off('error');
       socket.off('reconciled');
     };
   },
-    []); // runs once per mount — socket listeners not re-registered on every render
+    [pin, token]);
 };

@@ -1,20 +1,23 @@
+import { logger } from '../../services/logger';
 import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import pool from "../../db/pool";
 import { LoginRequestBody, UserRow } from "../../types";
-import { signToken } from "./utils";
+import { MAX_PASSWORD_BYTES, signToken } from "./utils";
 
 export const login = async (req: Request, res: Response): Promise<void> => {
-  const { email, password } = req.body as LoginRequestBody;
+  const { email: rawEmail, password } = (req.body ?? {}) as Partial<LoginRequestBody>;
+  // Sign-in only canonicalizes. Shape rules apply at registration, so older accounts stay reachable.
+  const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
 
-  if (!email || !password) {
+  if (!email || email.length > 255 || typeof password !== "string" || !password || Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
     res.status(400).json({ error: "email and password are required." });
     return;
   }
 
   try {
     const result = await pool.query<UserRow>(
-      "SELECT * FROM users WHERE email = $1", [email.toLowerCase()]);
+      "SELECT * FROM users WHERE email = $1", [email]);
 
     const user = result.rows[0]; //Every row returned = UserRow object.
 
@@ -40,7 +43,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     });
   }
   catch (error) {
-    console.error("[Auth] Login error:", error);
+    logger.error('login_failed', { err: error });
     res.status(500).json({ error: "Internal server error." });
   }
 };

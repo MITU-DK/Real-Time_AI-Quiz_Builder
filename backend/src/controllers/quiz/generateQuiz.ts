@@ -1,26 +1,24 @@
+import { validText, validCount, validDifficulty } from '../../schemas/quizValidation';
 import { Request, Response } from 'express';
-import { generateQuiz } from '../../services/ai.service';
+import { enqueueGeneration } from '../../config/generationQueue';
+import { increment } from '../../services/metrics';
 
 // POST /api/quizzes/generate
-// Accepts a topic and difficulty, calls the Groq AI service, and returns
-// the generated quiz JSON for the host to review before saving.
+// Validates the request and queues a generation job. The draft is fetched later from GET /api/jobs/:id,
+// so a slow or failing AI provider never holds this request open.
 export const generateQuizController = async (req: Request, res: Response): Promise<void> => {
+  const { topic, difficulty, numQuestions = 5 } = req.body ?? {};
 
-  const { topic, difficulty, numQuestions } = req.body;
-
-  if (!topic || !difficulty) {
-    res.status(400).json({ error: 'Both topic and difficulty are required.' });
+  if (!validText(topic, 255) || !validDifficulty(difficulty) || !validCount(numQuestions)) {
+    res.status(400).json({ error: 'Use a topic of up to 255 characters, a valid difficulty and 1–20 questions.' });
     return;
   }
 
-  const count = typeof numQuestions === 'number' && numQuestions > 0 ? numQuestions : 5;
-
-  try {
-    const quizData = await generateQuiz(topic, difficulty, count);
-    res.status(201).json(quizData);
-  } catch (error: any) {
-    console.error('[generateQuizController] Error:', error);
-    res.status(500).json({ error: 'An error occurred while generating the quiz.' });
+  const queued = await enqueueGeneration({ hostId: req.user!.userId, topic, difficulty, numQuestions });
+  if ('busy' in queued) {
+    res.status(409).json({ error: 'A quiz is already being generated. Wait for it to finish.', jobId: queued.jobId });
+    return;
   }
-
+  increment('generation.enqueued');
+  res.status(202).json({ jobId: queued.jobId });
 };

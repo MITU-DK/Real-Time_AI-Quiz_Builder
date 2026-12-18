@@ -4,7 +4,7 @@
 // User profile is always fetched fresh from the DB via GET /api/auth/me.
 
 import { create } from 'zustand';
-import { getMe } from '../services/api';
+import { ApiError, getMe } from '../services/api';
 
 interface AuthUser {
   id: number;
@@ -51,10 +51,14 @@ export const useAuthStore = create<AuthState>((set) => ({
       const user = await getMe() as AuthUser;
       set({ user });
     }
-    catch {
-      // Token is invalid or expired — clean up
-      localStorage.removeItem('token');
-      set({ token: null, user: null, isAuthenticated: false });
+    catch (error) {
+      // Only a rejected credential ends the session. An offline refresh, a 429 or a
+      // server error keeps the token so the host is not signed out by a bad moment.
+      const rejected = error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 404);
+      if (rejected) {
+        localStorage.removeItem('token');
+        set({ token: null, user: null, isAuthenticated: false });
+      }
     }
   },
 }));

@@ -1,3 +1,4 @@
+import { logger } from '../services/logger';
 import Redis from 'ioredis';
 
 const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
@@ -12,10 +13,10 @@ export const redis = new Redis({
   retryStrategy: (times) => {
     // Retry with exponential backoff, max 30s
     const delay = Math.min(times * 500, 30000);
-    console.warn(`[Redis] Reconnecting... attempt ${times} (delay: ${delay}ms)`);
+    logger.warn('redis_reconnecting', { attempt: times, delayMs: delay });
     return delay;
   },
 });
 
-redis.on('connect', () => console.log('✅ [Redis] Connected successfully.'));
-redis.on('error', (err) => console.error('❌ [Redis] Connection error:', err.message));
+redis.on('connect', () => logger.info('redis_connected'));
+redis.on('error', (err) => logger.error('redis_error', { err }));
