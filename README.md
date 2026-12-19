@@ -9,9 +9,38 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
 
-**🔗 [Live App](https://real-time-ai-quiz-builder.vercel.app/)** · **▶️ [Watch Demo](https://youtu.be/YTDhTV0_4sA)**
+**🔗 Live: [quizmat.duckdns.org](https://quizmat.duckdns.org)** — running on one AWS EC2 `t4g.small` (Arm) in Sydney, with HTTPS by Caddy.
 
-[![Quizmat Demo](https://img.youtube.com/vi/YTDhTV0_4sA/maxresdefault.jpg)](https://youtu.be/YTDhTV0_4sA)
+![A teacher asks the AI for a quiz on the solar system, reviews it, opens a game, and three players play it; the right side is one player's phone](docs/media/demo.gif)
+
+*Recorded from the real app: the teacher's screen on the left, one player's phone on the right, with the AI writing the quiz live (played at 1.2× speed). An [older video walkthrough](https://youtu.be/YTDhTV0_4sA) is from when the app was called QuizArena.*
+
+### How it fits together
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    H[Teacher's browser<br/>dashboard and host screen]
+    P[Players' phones]
+    S[Projector view]
+  end
+  H & P & S -->|HTTPS and WebSocket| C[Caddy<br/>TLS, HTTP to HTTPS]
+  C -->|/api, /socket.io| B[Node API<br/>Express + Socket.IO]
+  C -->|everything else| F[Frontend<br/>React build on nginx]
+  subgraph B_inside[Inside the Node process]
+    B
+    SCH[Game scheduler<br/>every 100 ms, with a lease]
+    W[AI worker<br/>BullMQ]
+    PDF[PDF reader<br/>own thread, time and memory limit]
+  end
+  B --> PG[(PostgreSQL<br/>users, quizzes, game phase and deadlines,<br/>answers, scores, reports)]
+  SCH --> PG
+  B --> R[(Redis<br/>who is online, rate limits,<br/>Socket.IO adapter, job queue, AI allowance)]
+  W --> R
+  W -->|quiz drafts, rewrites, summaries| G[Groq LLM API]
+```
+
+PostgreSQL is the source of truth for every game: the phase and the next deadline are rows, so a restart or a second server picks the game up where it was. Redis holds only what can be rebuilt or may expire. The details are under **Architecture & Technical Design** below.
 
 ---
 
