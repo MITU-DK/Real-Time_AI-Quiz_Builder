@@ -1,6 +1,7 @@
 import { logger } from './services/logger';
 import { snapshot, prometheusText } from './services/metrics';
 import { INSTANCE_ID } from './config/instance';
+import { storable } from './schemas/text';
 import { allowedOrigin } from "./config/origins";
 import express, { ErrorRequestHandler } from "express";
 import cors from "cors";
@@ -39,7 +40,7 @@ app.use((req, res, next) => {
   else res.status(403).json({ error: 'Origin is not allowed.' });
 });
 app.use(cors({ origin: (origin, cb) => cb(null, allowedOrigin(origin)), credentials: true }));
-app.use(express.json({ limit: '256kb' }));
+app.use(express.json({ limit: '256kb', reviver: (_key, value) => (typeof value === 'string' ? storable(value) : value) }));
 app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 
 // Global rate limiting, 300 requests per 15 minutes per IP. The budget is sized for
@@ -53,8 +54,9 @@ const globalLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "Too many requests. Please try again later." },
   // Homework students share a school address, so they have their own limits (see rateLimiter.ts).
-  // So do question pictures, which every player in the room loads, and the public library.
-  skip: (req) => /^\/(a|practice)(\/|$)/.test(req.path) || (req.method === "GET" && /^\/(images|library)(\/|$)/.test(req.path)),
+  // So do question pictures, which every player in the room loads, the public library, and the page that asks every
+  // second or so whether a quiz is ready.
+  skip: (req) => /^\/(a|practice)(\/|$)/.test(req.path) || (req.method === "GET" && /^\/(images|library|jobs)(\/|$)/.test(req.path)),
 });
 app.use("/api", globalLimiter);
 

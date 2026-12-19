@@ -6,6 +6,9 @@ const { randomUUID } = require('node:crypto');
 
 const skip = !process.env.QUIZ_TEST_DATABASE_URL;
 
+// Answering a question may look in Redis who is away. An open connection would keep the test process alive.
+require('node:test').after(() => require('../src/config/redis').redis.disconnect());
+
 async function setupGame(t, { questions = 3, status = 'lobby_waiting', phase = null } = {}) {
   const { Pool } = require('pg');
   const schema = 'quiz_test_' + randomUUID().replaceAll('-', '');

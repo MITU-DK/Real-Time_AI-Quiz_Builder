@@ -158,3 +158,26 @@ test('the scheduler backs off during an outage, logs it once, recovers and stops
   await new Promise(r => setTimeout(r, 400));
   assert.equal(calls, stoppedAt, 'no ticks after stop');
 });
+
+test('signing in takes as long for an unknown address as for a known one', async t => {
+  const bcrypt = require('bcryptjs');
+  const pool = require('../src/db/pool').default;
+  const known = { id: 1, email: 'known@x.test', display_name: 'K', password_hash: bcrypt.hashSync('right password', 12) };
+  t.mock.method(pool, 'query', async (_sql, [email]) => ({ rows: email === known.email ? [known] : [] }));
+  const root = await serve(t);
+  const time = async email => {
+    const startedAt = performance.now();
+    assert.equal((await json(root, '/api/auth/login', { email, password: 'wrong password' })).status, 401);
+    return performance.now() - startedAt;
+  };
+  await time(known.email);
+  const [real, unknown] = [await time(known.email), await time('nobody@x.test')];
+  assert.ok(unknown > real / 3, `known ${Math.round(real)} ms, unknown ${Math.round(unknown)} ms`);
+});
+
+test('asking how a quiz is coming along does not use up the budget for everything else', async t => {
+  const root = await serve(t);
+  const before = Number((await fetch(root + '/api/nothing')).headers.get('ratelimit-remaining'));
+  for (let i = 0; i < 5; i++) await fetch(`${root}/api/jobs/x`, { headers: hostHeaders() });
+  assert.equal(Number((await fetch(root + '/api/nothing')).headers.get('ratelimit-remaining')), before - 1);
+});

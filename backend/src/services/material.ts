@@ -1,4 +1,4 @@
-import { PDFParse } from 'pdf-parse';
+import { PdfProblem, readPdfPages } from './pdfReader';
 
 // Turns a teacher's own material (an uploaded PDF or text file, or pasted text) into clean text for quiz generation,
 // and checks that a "source snippet" the model quotes really comes from that text. Nothing here touches the disk.
@@ -31,18 +31,16 @@ function decodeText(buffer: Buffer): string {
 }
 
 async function readPdf(buffer: Buffer): Promise<string> {
-  const parser = new PDFParse({ data: new Uint8Array(buffer) });
+  let read;
   try {
-    const { total } = await parser.getInfo();
-    if (total > MAX_PAGES) throw new MaterialError('too_many_pages', `This PDF has ${total} pages. The limit is ${MAX_PAGES}. Upload a shorter part of it.`);
-    const { pages } = await parser.getText();
-    return pages.map(page => page.text).join('\n\n');
+    read = await readPdfPages(buffer, MAX_PAGES);
   } catch (error) {
-    if (error instanceof MaterialError) throw error;
-    throw new MaterialError('unreadable', 'This PDF could not be read. It may be damaged or password protected.');
-  } finally {
-    await parser.destroy().catch(() => undefined);
+    throw new MaterialError('unreadable', error instanceof PdfProblem && error.kind === 'too_heavy'
+      ? 'This PDF is too complex to read. Upload a shorter part of it, or paste the text instead.'
+      : 'This PDF could not be read. It may be damaged or password protected.');
   }
+  if (read.total > MAX_PAGES) throw new MaterialError('too_many_pages', `This PDF has ${read.total} pages. The limit is ${MAX_PAGES}. Upload a shorter part of it.`);
+  return read.text;
 }
 
 // Keeps line breaks (paragraphs matter for chunking) and drops everything that is only noise.
