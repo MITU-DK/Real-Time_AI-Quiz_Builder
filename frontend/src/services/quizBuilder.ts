@@ -155,11 +155,13 @@ export function problemsOf(quiz: BuilderQuiz): Problem[] {
   quiz.questions.forEach((q, i) => {
     const options = optionsOf(q).map(o => o.trim());
     const same = new Set(options.map(o => o.toLowerCase().replace(/\s+/g, ' '))).size !== options.length;
+    const repeated = new Set(options.map(o => o.replace(/\s+/g, ' '))).size !== options.length; // capitals may be the point
     const problem =
       !q.question_text.trim() ? 'write the question.' :
       options.some(o => !o) ? 'fill in or remove the empty answers.' :
       q.type === 'text' ? (q.accepted.some(a => a.trim()) ? null : 'add at least one accepted answer.') :
       q.type === 'order' ? (same ? 'two items are the same.' : options.length < 3 ? 'add at least three items.' : null) :
+      repeated ? 'two answers are the same.' :
       marksOf(q).length ? null : 'mark the right answer.';
     if (problem) problems.push({ key: q.key, message: `Question ${i + 1}: ${problem}` });
   });

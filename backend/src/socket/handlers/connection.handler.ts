@@ -3,6 +3,7 @@ import { roomAdmission } from '../roomAdmission';
 import { restoreGame } from '../../services/gameSnapshot';
 import { randomBytes, createHash } from 'node:crypto';
 import { Namespace, Socket } from 'socket.io';
+import { cleanName } from '../../schemas/text';
 import { enterRoom, hostRoom } from '../../services/presence';
 import { assignNewPlayer } from '../../services/teams';
 import { broadcastTeams } from './teams.handler';
@@ -19,7 +20,12 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
   // Fired when a player enters a PIN and nickname on the join screen
   socket.on('join_room', roomAdmission(socket, 'player', async (payload: JoinRoomPayload) => {
 
-    const { pin, nickname } = payload;
+    const { pin } = payload;
+    const nickname = cleanName(payload.nickname, 50);
+    if (!nickname) {
+      socket.emit('error', 'Enter a nickname that people can read.');
+      return;
+    }
 
     try {
       // 1. Validate the session PIN against the database
@@ -33,15 +39,31 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
 
       const session = sessionResult.rows[0];
 
+      const resumeToken = payload.resumeToken ?? randomBytes(32).toString('hex');
+      const tokenHash = createHash('sha256').update(resumeToken).digest('hex');
+
+      // Someone who is already in this game went back to the join page. They keep their place.
+      const own = payload.resumeToken ? (await pool.query(
+        'SELECT id, nickname FROM participants WHERE session_id = $1 AND resume_token_hash = $2', [session.id, tokenHash])).rows[0] : undefined;
+
       if (session.status !== 'lobby_waiting') {
+        if (own) {
+          // The game page takes it from here: it resumes with this credential.
+          socket.emit('player_registered', { playerId: own.id, nickname: own.nickname, pin, resumeToken });
+          return;
+        }
         socket.emit('error', 'This game has already started or has ended.');
         return;
       }
 
-      // 2. Insert participant into the database to get a persistent playerId
-      const resumeToken = payload.resumeToken ?? randomBytes(32).toString('hex');
-      const tokenHash = createHash('sha256').update(resumeToken).digest('hex');
-      const participantResult = await pool.query(
+      // 2. Insert participant into the database to get a persistent playerId. A player who came back with another name
+      //    is renamed instead, so a corrected name leaves no second, empty player behind.
+      const renamed = !!own && own.nickname !== nickname;
+      const participantResult = renamed ? await pool.query(
+        `UPDATE participants SET nickname = $2 WHERE id = $1 AND NOT EXISTS
+           (SELECT 1 FROM participants x WHERE x.session_id = $3 AND x.nickname = $2) RETURNING id, false AS inserted`,
+        [own.id, nickname, session.id]
+      ) : await pool.query(
         `INSERT INTO participants (session_id, nickname, score, resume_token_hash)
          SELECT id, $2, 0, $3 FROM game_sessions WHERE id = $1 AND status = 'lobby_waiting'
          FOR SHARE ON CONFLICT (session_id, nickname) DO UPDATE SET nickname = EXCLUDED.nickname
@@ -56,7 +78,7 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
       const playerId = participantResult.rows[0].id;
 
       try {
-        await enterRoom(namespace, socket, { sessionId: session.id, pin, playerId }, nickname);
+        await enterRoom(namespace, socket, { sessionId: session.id, pin, playerId }, nickname, renamed);
       } catch (error) {
         // Do not leave a nickname reserved by a join that never completed. A resumed
         // participant keeps their row; only a row created by this attempt is released.

@@ -34,7 +34,11 @@ export const generationQueue = (): Queue<GenerationJobData> =>
 
 const lockKey = (hostId: number) => `gen:active:${hostId}`;
 
-// A host may have one queued or running generation. A second request gets the existing job instead of a second one.
+const sameRequest = (a: GenerationJobData, b: GenerationJobData) =>
+  a.topic === b.topic && a.difficulty === b.difficulty && a.numQuestions === b.numQuestions && a.material === b.material;
+
+// A host has one current generation. Asking for the same quiz again (a double click, a refresh) gets the existing job.
+// Asking for a different one replaces it: the page only stops waiting on "Cancel", and must never be handed the old topic's quiz.
 export async function enqueueGeneration(data: GenerationJobData): Promise<{ jobId: string } | { busy: true; jobId: string }> {
   const jobId = randomUUID();
   for (let tries = 0; tries < 3; tries++) {
@@ -54,7 +58,12 @@ export async function enqueueGeneration(data: GenerationJobData): Promise<{ jobI
       return { jobId };
     }
     const existing = await redis.get(lockKey(data.hostId));
-    if (existing) return { busy: true, jobId: existing };
+    if (!existing) continue;
+    const job = await generationQueue().getJob(existing);
+    // The lock is taken a moment before the job is stored, so a missing job can be one that is just being added.
+    if (!job || sameRequest(job.data, data)) return { busy: true, jobId: existing };
+    await job.remove().catch(() => undefined); // one that is already running cannot be removed; it finishes unseen
+    await releaseGenerationLock(data.hostId, existing);
   }
   throw new Error('Could not reserve a generation slot.');
 }

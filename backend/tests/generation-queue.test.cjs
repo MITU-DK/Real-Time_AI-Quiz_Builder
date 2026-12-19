@@ -91,6 +91,19 @@ test('a host has at most one active job, and can start another after it finishes
   await finished(third.jobId, BASE + 106);
 });
 
+// Cancel on the page only stops waiting. Asking for another topic next must not bring back the quiz about the first one.
+test('a different request takes over from the one still waiting, and gets its own quiz', { skip }, async t => {
+  const first = await queue.enqueueGeneration(request(108));
+  const second = await queue.enqueueGeneration({ ...request(108), topic: 'Volcanoes' });
+  assert.ok(!second.busy && second.jobId !== first.jobId);
+  const again = await queue.enqueueGeneration({ ...request(108), topic: 'Volcanoes' });
+  assert.deepEqual([again.busy, again.jobId], [true, second.jobId], 'the same request twice is still one job');
+  const asked = [];
+  await withWorker(t, async topic => { asked.push(topic); return { ...DRAFT, quiz_title: topic }; });
+  assert.equal((await finished(second.jobId, BASE + 108)).draft.quiz_title, 'Volcanoes');
+  assert.deepEqual(asked, ['Volcanoes'], 'the abandoned request costs no AI call');
+});
+
 test('finished jobs are kept for one hour', { skip }, async () => {
   const job = await queue.generationQueue().getJob((await queue.enqueueGeneration(request(107))).jobId);
   assert.equal(job.opts.removeOnComplete.age, 3600);

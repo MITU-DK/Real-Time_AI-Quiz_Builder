@@ -111,3 +111,24 @@ test('findSnippet never returns more than 200 characters', () => {
   const found = findSnippet(source, source.trim());
   assert.ok(found && found.length <= 200 && source.includes(found));
 });
+
+// A few kilobytes of compressed text can unpack to hundreds of megabytes. Reading it must not stop the games on this server.
+test('a PDF that is far too heavy is refused while the server keeps answering', async () => {
+  const zlib = require('node:zlib');
+  const line = 'BT /F1 12 Tf 10 10 Td (hello world) Tj ET\n';
+  const packed = zlib.deflateSync(Buffer.from(line.repeat(60e6 / line.length)), { level: 9 });
+  const [head, tail] = makePdf([['PLACEHOLDER']]).toString('latin1').split(/<< \/Length \d+ >>\nstream\n.*\nendstream/s);
+  const heavy = Buffer.concat([Buffer.from(`${head}<< /Length ${packed.length} /Filter /FlateDecode >>\nstream\n`, 'latin1'), packed, Buffer.from(`\nendstream${tail}`, 'latin1')]);
+  assert.ok(heavy.length < 1024 * 1024);
+  let last = performance.now(), longest = 0;
+  const pulse = setInterval(() => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; }, 10);
+  try { await assert.rejects(() => extractText(file(heavy, 'heavy.pdf')), error => error instanceof MaterialError && error.status === 422); }
+  finally { clearInterval(pulse); }
+  assert.ok(longest < 1000, `the server stood still for ${Math.round(longest)} ms`);
+});
+
+test('a normal PDF is still read after a heavy one, and two at once both work', async () => {
+  const read = name => extractText(file(makePdf([[`${name} ${sentence}`]]), 'a.pdf'));
+  const [a, b] = await Promise.all([read('First'), read('Second')]);
+  assert.match(a, /First/); assert.match(b, /Second/);
+});

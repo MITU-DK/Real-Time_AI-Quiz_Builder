@@ -23,6 +23,22 @@ describe('waitForDraft', () => {
     await expect(waitForDraft(start, script({ id: 'j1', status: 'failed', error: 'nope' }), fast)).rejects.toThrow('nope');
   });
 
+  it('keeps asking when one question about the job gets lost', async () => {
+    const answers = [
+      () => { throw new TypeError('Failed to fetch'); }, () => { throw Object.assign(new Error('busy'), { status: 429 }); },
+      () => { throw Object.assign(new Error('down'), { status: 502 }); }, (): JobView => ({ id: 'j1', status: 'done', draft: DRAFT }),
+    ];
+    expect(await waitForDraft(start, async () => answers.shift()!(), fast)).toEqual(DRAFT);
+  });
+
+  it('stops at once when the server says the job is not there or the host is signed out', async () => {
+    for (const status of [401, 404]) {
+      let polls = 0;
+      await expect(waitForDraft(start, async () => { polls++; throw Object.assign(new Error('gone'), { status }); }, fast)).rejects.toThrow('gone');
+      expect(polls).toBe(1);
+    }
+  });
+
   it('gives up when the job never finishes', async () => {
     await expect(waitForDraft(start, script({ id: 'j1', status: 'running' }), { intervalMs: 1, maxMs: 30 }))
       .rejects.toThrow(/too long/i);

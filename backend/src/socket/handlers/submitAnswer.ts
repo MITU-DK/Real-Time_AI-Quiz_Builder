@@ -1,8 +1,20 @@
 import { logger } from '../../services/logger';
 import pool from '../../db/pool';
 import { GameNamespace, GameSocket } from '../../types';
+import { storable } from '../../schemas/text';
 import { endQuestion } from './endQuestion';
-import { hostRoom } from '../../services/presence';
+import { hostRoom, playersGone } from '../../services/presence';
+
+// True when everyone who has not answered left the game a while ago. Without this, one closed tab would make the whole
+// class sit through every question's full time.
+async function onlyTheGoneAreMissing(pin: string, sessionId: number, questionId: number): Promise<boolean> {
+  const gone = await playersGone(pin);
+  if (!gone.length) return false;
+  const waiting = await pool.query(
+    `SELECT 1 FROM participants p WHERE p.session_id = $1 AND p.id <> ALL($3::int[])
+        AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.participant_id = p.id AND r.question_id = $2) LIMIT 1`, [sessionId, questionId, gone]);
+  return !waiting.rowCount;
+}
 
 export function handleSubmitAnswer(namespace: GameNamespace, socket: GameSocket) {
   socket.on('submit_answer', async (payload, acknowledge) => {
@@ -12,7 +24,8 @@ export function handleSubmitAnswer(namespace: GameNamespace, socket: GameSocket)
       return;
     }
     const { sessionId, playerId, pin } = membership;
-    const { questionIndex, selectedOptionIndex = null, answer = null } = payload;
+    const { questionIndex, selectedOptionIndex = null } = payload;
+    const answer = typeof payload.answer === 'string' ? storable(payload.answer) : payload.answer ?? null;
     const given = JSON.stringify(answer ?? selectedOptionIndex);
 
     try {
@@ -65,7 +78,9 @@ export function handleSubmitAnswer(namespace: GameNamespace, socket: GameSocket)
       const { answers, players } = counts.rows[0];
       // Only the host screen renders the tally, so it is not fanned out to every player.
       namespace.to(hostRoom(pin)).emit('answer_count_updated', { answerCount: answers, questionIndex });
-      if (answers >= players) await endQuestion(namespace, pin, sessionId, questionIndex);
+      if (answers >= players || await onlyTheGoneAreMissing(pin, sessionId, accepted.rows[0].question_id)) {
+        await endQuestion(namespace, pin, sessionId, questionIndex);
+      }
     } catch (error) {
       logger.error('answer_failed', { sessionId, participantId: playerId, questionIndex, err: error });
       socket.emit('error', 'Failed to process your answer.');

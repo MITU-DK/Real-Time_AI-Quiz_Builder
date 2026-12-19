@@ -5,6 +5,10 @@ import pool from "../../db/pool";
 import { LoginRequestBody, UserRow } from "../../types";
 import { MAX_PASSWORD_BYTES, signToken } from "./utils";
 
+// Compared against when the address is unknown, so that both answers take the same time. It must be a complete hash with
+// the same cost as a real one (nobody knows its password): bcrypt returns at once for a malformed one.
+const NOBODY = "$2a$12$siHmGAGCVE.WYz0H0siCRuOrcBSee965lm2Dknd/LN.hkFnQnGKju";
+
 export const login = async (req: Request, res: Response): Promise<void> => {
   const { email: rawEmail, password } = (req.body ?? {}) as Partial<LoginRequestBody>;
   // Sign-in only canonicalizes. Shape rules apply at registration, so older accounts stay reachable.
@@ -21,9 +25,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
     const user = result.rows[0]; //Every row returned = UserRow object.
 
-    const isValid = user
-      ? await bcrypt.compare(password, user.password_hash)
-      : await bcrypt.compare(password, "$2b$12$invalidhashinvalidhashinvalidhashXXXXXXXXX");
+    const isValid = await bcrypt.compare(password, user?.password_hash ?? NOBODY);
 
     if (!user || !isValid) {
       res.status(401).json({ error: "Invalid email or password." });
