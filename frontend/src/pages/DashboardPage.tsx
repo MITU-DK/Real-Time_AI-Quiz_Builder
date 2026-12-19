@@ -44,6 +44,7 @@ const DashboardPage = () => {
     resultsPin, setResultsPin, handleViewResults, hostingQuizId,
     total, hasMoreQuizzes, loadingMore, loadMoreQuizzes,
     sessions, hasMoreSessions, loadMoreSessions, handleOpenSession,
+    quizzesLeft, quizLimit,
   } = useDashboard();
 
   // Escape closes the panel. A running generation keeps going, and an unsaved draft is kept (see the resume bar below).
@@ -171,6 +172,9 @@ const DashboardPage = () => {
                     <button onClick={handleGenerate} disabled={generating || noInput} className="btn btn-sun btn-big">{generateLabel}</button>
                     {generating && <button onClick={cancelGeneration} className="btn btn-quiet"><X size={16} aria-hidden="true" />Cancel</button>}
                   </div>
+                  {quizzesLeft !== null && (
+                    <p className={`text-sm font-semibold ${quizzesLeft === 0 ? 'text-bad' : 'hint'}`}>{quizzesLeft} of {quizLimit} AI quizzes left today</p>
+                  )}
                   <p role="status" aria-live="polite" className="hint min-h-6">
                     {gen.status === 'queued' && 'Waiting for a free generator…'}
                     {gen.status === 'running' && 'The AI is writing your questions…'}

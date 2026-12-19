@@ -1,7 +1,8 @@
 import { validText, validCount, validDifficulty } from '../../schemas/quizValidation';
 import { Request, Response } from 'express';
-import { enqueueGeneration } from '../../config/generationQueue';
+import { enqueueGeneration, sameRunningJob } from '../../config/generationQueue';
 import { increment } from '../../services/metrics';
+import { takeAiWork } from '../../services/aiQuota';
 
 // POST /api/quizzes/generate
 // Validates the request and queues a generation job. The draft is fetched later from GET /api/jobs/:id,
@@ -14,8 +15,18 @@ export const generateQuizController = async (req: Request, res: Response): Promi
     return;
   }
 
-  const queued = await enqueueGeneration({ hostId: req.user!.userId, topic, difficulty, numQuestions });
+  const request = { hostId: req.user!.userId, topic, difficulty, numQuestions };
+  const allowance = await takeAiWork(req.user!.userId, 'quiz');
+  if (!allowance.ok) {
+    const running = await sameRunningJob(request);
+    if (running) res.status(409).json({ error: 'A quiz is already being generated. Wait for it to finish.', jobId: running });
+    else res.status(429).json({ error: allowance.message });
+    return;
+  }
+  const queued = await enqueueGeneration(request)
+    .catch(async (error: unknown) => { await allowance.giveBack(); throw error; });
   if ('busy' in queued) {
+    await allowance.giveBack(); // the same quiz again: no new work
     res.status(409).json({ error: 'A quiz is already being generated. Wait for it to finish.', jobId: queued.jobId });
     return;
   }

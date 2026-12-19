@@ -10,6 +10,7 @@ import { advanceToQuestion } from './advanceToQuestion';
 import { handleReaction } from './reaction.handler';
 import { handleTeams } from './teams.handler';
 import { handleHeist } from './heist.handler';
+import { handleRemovePlayer } from './removePlayer.handler';
 
 type GameNamespace = Namespace<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
@@ -24,6 +25,7 @@ export { advanceToQuestion };
 //   - submit_answer: player submits their choice for the current question
 export const handleGame = (namespace: GameNamespace, socket: GameSocket): void => {
   handleStartGame(namespace, socket);
+  handleRemovePlayer(namespace, socket);
   handleSubmitAnswer(namespace, socket);
   handleReaction(namespace, socket);
   handleTeams(namespace, socket);

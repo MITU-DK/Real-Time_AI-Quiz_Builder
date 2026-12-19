@@ -36,7 +36,10 @@ async function setupGame(t, { questions = 3, status = 'lobby_waiting', phase = n
 
   // A namespace that records every emit as { room, event, payload }.
   const emitted = [];
-  const namespace = { to: room => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) };
+  const namespace = { to: room => ({
+    emit: (event, payload) => emitted.push({ room, event, payload }),
+    disconnectSockets: () => emitted.push({ room, event: 'disconnect' }),
+  }) };
   const eventsOf = name => emitted.filter(e => e.event === name);
 
   // A fake socket: handlers register with .on(); tests fire them with .fire(event, payload, ack).

@@ -31,7 +31,8 @@ export default defineConfig({
       url: `http://localhost:${API_PORT}/ready`,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
-      env: { ...process.env as Record<string, string>, PORT: API_PORT, RATE_LIMIT_STORE: 'memory', FRONTEND_ORIGIN: `http://localhost:${WEB_PORT}` },
+      // The whole suite comes from one address in a few minutes, more than one person would send.
+      env: { ...process.env as Record<string, string>, PORT: API_PORT, RATE_LIMIT_STORE: 'memory', API_RATE_LIMIT: '3000', FRONTEND_ORIGIN: `http://localhost:${WEB_PORT}` },
     },
     {
       command: `npm --prefix ../frontend run dev -- --port ${WEB_PORT} --strictPort`,
