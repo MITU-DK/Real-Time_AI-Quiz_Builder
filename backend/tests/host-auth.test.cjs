@@ -83,6 +83,7 @@ test('only the joining player receives the credential used for session recovery'
   delete socket.data.playerSession;
   query.mock.mockImplementation(async (sql, params) => {
     if (sql.includes('AS standings')) return { rows: [session] };
+    if (sql.includes('removed_players')) return { rows: [], rowCount: 0 }; // nobody here was removed
     assert.match(sql, /p\.resume_token_hash = \$3/);
     const [id, gamePin, hash] = params;
     return { rows: id === 5 && gamePin === pin && hash === digest

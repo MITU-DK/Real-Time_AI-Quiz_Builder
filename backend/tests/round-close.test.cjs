@@ -108,6 +108,7 @@ test('round close settles accepted answers once and publishes final ranks atomic
     INSERT INTO questions(quiz_id,question_order,question_text,options,correct_option_index)
       VALUES (1,1,'Second','["A","B","C","D"]',0);
     INSERT INTO game_sessions(quiz_id,host_id,pin) VALUES (1,1,'654321');
+    INSERT INTO participants(session_id,nickname) VALUES (2,'Early bird'); -- a game needs someone to play it
   `);
   const { handleStartGame } = require('../src/socket/handlers/startGame');
   let start;

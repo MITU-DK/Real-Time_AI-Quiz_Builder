@@ -30,9 +30,16 @@ export const handleStartGame = (namespace: GameNamespace, socket: GameSocket): v
         `UPDATE game_sessions SET status = 'in_progress', started_at = NOW(),
                 phase = 'countdown', due_at = date_trunc('milliseconds', clock_timestamp()) + interval '3 seconds'
          WHERE pin = $1 AND host_id = $2 AND status = 'lobby_waiting'
+           AND EXISTS (SELECT 1 FROM participants p WHERE p.session_id = game_sessions.id)
          RETURNING due_at`, [pin, host.userId]
       );
       if (!result.rows.length) {
+        const waiting = await pool.query(
+          "SELECT 1 FROM game_sessions WHERE pin = $1 AND host_id = $2 AND status = 'lobby_waiting'", [pin, host.userId]);
+        if (waiting.rowCount) {
+          socket.emit('error', 'Wait for at least one player to join.');
+          return;
+        }
         socket.emit('error', 'This lobby cannot be started.');
         return;
       }

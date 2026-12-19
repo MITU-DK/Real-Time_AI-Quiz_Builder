@@ -62,3 +62,16 @@ test('the dashboard says how many AI quizzes are left today, and the limit messa
   await page.getByRole('button', { name: 'Generate draft' }).click();
   await expect(page.getByRole('alert')).toContainText('You have used all 20 AI quizzes for today');
 });
+
+test('when the host cancels the lobby, the players are told instead of waiting', async ({ page, browser }) => {
+  await hostSignsUpWithQuiz(page);
+  await page.getByRole('button', { name: 'Host a game of E2E Colours' }).click();
+  await expect(page).toHaveURL(/\/host\/\d{6}/);
+  const pin = page.url().match(/\/host\/(\d{6})/)![1];
+  const asha = await join(browser, pin, 'Asha');
+  await expect(page.getByRole('heading', { name: '1 player in' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  await expect(asha).toHaveURL(/\/play$/);
+  await expect(asha.getByRole('alert')).toHaveText('The host closed this game.');
+});

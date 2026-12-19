@@ -15,7 +15,7 @@ type HostGame = ReturnType<typeof useHostGame>;
 
 const HostPhaseView = ({ game, readOnly }: { game: HostGame; readOnly: boolean }) => {
   const { pin, phase, players, totalPlayers, currentQuestion, correctOptionIndex, correctAnswer, leaderboard, finalLeaderboard, countdown,
-    answerCount, timeRemaining, teamCount, assignments, teams, mode, heist, setMode, handleStartGame, setTeams, movePlayer, removePlayer } = game;
+    answerCount, timeRemaining, teamCount, assignments, teams, mode, heist, setMode, handleStartGame, setTeams, movePlayer, removePlayer, closeLobby } = game;
 
   let screen;
   if (countdown !== null) {
@@ -30,7 +30,7 @@ const HostPhaseView = ({ game, readOnly }: { game: HostGame; readOnly: boolean }
   } else if (phase === 'idle' || phase === 'lobby') {
     screen = (
       <LobbyView pin={pin ?? ''} players={players} totalPlayers={totalPlayers} teamCount={teamCount} assignments={assignments}
-        readOnly={readOnly} mode={mode} onSetMode={setMode} onStart={handleStartGame} onSetTeams={setTeams} onMovePlayer={movePlayer} onRemovePlayer={removePlayer} />
+        readOnly={readOnly} mode={mode} onSetMode={setMode} onStart={handleStartGame} onSetTeams={setTeams} onMovePlayer={movePlayer} onRemovePlayer={removePlayer} onClose={closeLobby} />
     );
   } else if (phase === 'question' && currentQuestion) {
     screen = <QuestionView question={currentQuestion} timeRemaining={timeRemaining} answerCount={answerCount} totalPlayers={currentQuestion.playerCount} />;

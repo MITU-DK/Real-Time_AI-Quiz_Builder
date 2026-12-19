@@ -22,6 +22,7 @@ interface LobbyViewProps {
   onSetTeams: (teamCount: number) => void;
   onMovePlayer: (playerId: number, teamIndex: number) => void;
   onRemovePlayer: (playerId: number) => void;
+  onClose: () => void; // the lobby is deleted and the players are told
 }
 
 // Removes a player. In the lobby one click is enough: nobody has played yet, and a name can be offensive.
@@ -49,7 +50,7 @@ function Choice<T>({ label, choices, value, onChoose }: { label: string; choices
   );
 }
 
-const LobbyView = ({ pin, players, totalPlayers, teamCount, assignments, mode, onSetMode, readOnly, onStart, onSetTeams, onMovePlayer, onRemovePlayer }: LobbyViewProps) => {
+const LobbyView = ({ pin, players, totalPlayers, teamCount, assignments, mode, onSetMode, readOnly, onStart, onSetTeams, onMovePlayer, onRemovePlayer, onClose }: LobbyViewProps) => {
   const navigate = useNavigate();
   const { teams, unassigned } = groupByTeam(players, assignments, teamCount);
   const joinAddress = `${window.location.host}/play`;
@@ -128,7 +129,7 @@ const LobbyView = ({ pin, players, totalPlayers, teamCount, assignments, mode, o
       {!readOnly && (
         <footer className="sticky bottom-0 border-t-[2.5px] border-white/20 bg-ink/95 px-6 py-4 backdrop-blur sm:px-10">
           <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-4">
-            <button onClick={() => navigate('/dashboard')} className="btn btn-ghost"><X size={17} aria-hidden="true" />Cancel</button>
+            <button onClick={() => { onClose(); navigate('/dashboard'); }} className="btn btn-ghost"><X size={17} aria-hidden="true" />Cancel</button>
             <button onClick={onStart} disabled={totalPlayers === 0} className="btn btn-sun btn-big !border-white">Start game</button>
           </div>
         </footer>

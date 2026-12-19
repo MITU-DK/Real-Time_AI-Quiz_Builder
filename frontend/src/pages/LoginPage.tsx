@@ -55,7 +55,7 @@ const LoginPage = () => {
                   {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                 </button>
               </div>
-              {isRegister && <p className="hint mt-1">At least 8 characters.</p>}
+              {isRegister && <p className="hint mt-1">At least 8 characters, not counting spaces at the start or end.</p>}
             </div>
             <button type="submit" disabled={loading} className="btn btn-primary btn-big w-full">
               {loading ? (isRegister ? 'Creating account…' : 'Signing in…') : isRegister ? 'Create account' : 'Sign in'}
