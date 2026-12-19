@@ -22,6 +22,7 @@ import libraryRoutes from "./routes/libraryRoutes";
 import docsRoutes from "./routes/docsRoutes";
 import studentAssignmentRoutes from "./routes/studentAssignmentRoutes";
 import assignmentRoutes from "./routes/assignmentRoutes";
+import usageRoutes from "./routes/usageRoutes";
 
 dotenv.config();
 
@@ -49,7 +50,7 @@ app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 const globalLimiter = rateLimit({
   ...sharedLimiterOptions("global"),
   windowMs: 15 * 60 * 1000,
-  max: 300,
+  max: Number(process.env.API_RATE_LIMIT) || 300,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many requests. Please try again later." },
@@ -71,6 +72,7 @@ app.use("/api/library", libraryRoutes);
 app.use("/api/practice", practiceRoutes);
 app.use("/api/a", studentAssignmentRoutes);
 app.use("/api/assignments", assignmentRoutes);
+app.use("/api/usage", usageRoutes);
 
 // Liveness: the process is up and serving HTTP. Says nothing about dependencies.
 app.get("/health", (_req, res) => {

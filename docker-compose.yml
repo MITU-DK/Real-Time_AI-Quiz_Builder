@@ -50,6 +50,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?copy .env.example to .env and set JWT_SECRET (32+ characters)}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      AI_DAILY_SITE_LIMIT: ${AI_DAILY_SITE_LIMIT:-}
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       FRONTEND_ORIGIN: ${PUBLIC_URL:-http://localhost:8080},${EXTRA_ORIGINS:-}
       INSTANCE_ID: backend-1

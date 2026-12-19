@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import pool from '../../db/pool';
 import { redis } from '../../config/redis';
 import { logger } from '../../services/logger';
+import { takeAiWork } from '../../services/aiQuota';
 import { isPin } from '../../schemas/params';
 import { questionCounts } from '../../services/reportQueries';
 import { buildSummaryInput, summariseWeakSpots } from '../../services/weakSpots';
@@ -37,6 +38,12 @@ export const summariseGame = async (req: Request, res: Response): Promise<void> 
     res.status(409).json({ error: 'A summary is already being written. Wait a moment.' });
     return;
   }
+  const allowance = await takeAiWork(req.user!.userId, 'summary');
+  if (!allowance.ok) {
+    await redis.del(lock).catch(() => undefined);
+    res.status(429).json({ error: allowance.message });
+    return;
+  }
   try {
     const bullets = await summariseWeakSpots(buildSummaryInput(counts.rows));
     const saved = await pool.query(
@@ -46,6 +53,7 @@ export const summariseGame = async (req: Request, res: Response): Promise<void> 
   } catch (error) {
     // The provider's message stays in the log; the earlier summary, if any, is untouched.
     logger.error('weak_spots_summary_failed', { err: error });
+    await allowance.giveBack(); // nothing came of it, so it does not count
     res.status(502).json({ error: 'The summary could not be written. Please try again.' });
   } finally {
     await redis.del(lock).catch(() => undefined);

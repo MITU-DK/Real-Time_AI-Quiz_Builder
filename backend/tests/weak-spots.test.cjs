@@ -139,3 +139,17 @@ test('buildSummaryInput gives counts and the correct option letter only', () => 
     average_time_ms: 1200, c0: 1, c1: 1, c2: 1, c3: 1 }];
   assert.deepEqual(buildSummaryInput(rows), { questions: [{ number: 4, text: 'Why?', answered: 4, correct: 1, optionCounts: [1, 1, 1, 1], correctOption: 'C' }] });
 });
+
+test('after 20 summaries in a day a new one is refused, but a stored one is still shown', { skip }, async t => {
+  const { summarise } = await finishedGame(t);
+  const calls = model(t);
+  assert.equal((await summarise()).status, 200);
+  const key = `${process.env.AI_QUOTA_PREFIX}:${new Date().toISOString().slice(0, 10)}:summary:1`;
+  await redis.set(key, 20, 'EX', 60);
+  t.after(() => redis.del(key));
+  const refused = await summarise({ body: { regenerate: true } });
+  assert.equal(refused.status, 429);
+  assert.match((await refused.json()).error, /20 class summaries/);
+  assert.equal((await summarise()).status, 200, 'the stored summary costs nothing');
+  assert.equal(calls.length, 1);
+});

@@ -30,7 +30,11 @@ export const handleReconnect = (namespace: GameNamespace, socket: GameSocket) =>
       );
 
       if (participantResult.rows.length === 0) {
-        socket.emit('error', 'Player record not found. Cannot reconcile session.');
+        const removed = await pool.query(
+          `SELECT 1 FROM removed_players r JOIN game_sessions gs ON gs.id = r.session_id
+            WHERE gs.pin = $1 AND r.resume_token_hash = $2`, [pin, tokenHash]);
+        if (removed.rowCount) socket.emit('removed_from_game', { pin });
+        else socket.emit('error', 'Player record not found. Cannot reconcile session.');
         return;
       }
 
