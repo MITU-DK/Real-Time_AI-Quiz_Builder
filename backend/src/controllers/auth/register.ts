@@ -2,13 +2,14 @@ import { logger } from '../../services/logger';
 import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import pool from "../../db/pool";
+import { cleanName } from "../../schemas/text";
 import { RegisterRequestBody, UserRow } from "../../types";
 import { MAX_PASSWORD_BYTES, normalizeEmail, signToken } from "./utils";
 
 export const register = async (req: Request, res: Response): Promise<void> => {
   const { email: rawEmail, password, display_name: rawName } = (req.body ?? {}) as Partial<RegisterRequestBody>;
   const email = normalizeEmail(rawEmail);
-  const display_name = typeof rawName === "string" ? rawName.trim() : "";
+  const display_name = cleanName(rawName, Infinity);
 
   if (!email || typeof password !== "string" || !display_name) {
     res.status(400).json({ error: "A valid email, password and display name are required." });

@@ -59,8 +59,6 @@ cd /opt/quizmat
 sudo bash deploy/aws/setup.sh quizmat.duckdns.org
 ```
 
-While pull request 1 is not merged, the code is on another branch: run `sudo git checkout frontend-redesign` before the last line.
-
 It asks for the Groq API key and does not show it while you paste. Passwords for the database and the sign-in secret are made on the server and stay there, in `/opt/quizmat/.env`. After about ten minutes it prints `Done`.
 
 If it says the name points to another address, check step 3, wait a minute and run the last line again. Running it twice is safe.

@@ -26,7 +26,7 @@ function lobby(t) {
   const query = t.mock.method(pool, 'query', async (sql) => ({
     rows: sql.includes('INSERT INTO participants') ? [{ id: 5 }] : [session],
   }));
-  for (const method of ['hlen', 'hset', 'expire']) {
+  for (const method of ['hlen', 'hset', 'hdel', 'expire']) {
     t.mock.method(redis, method, async () => 1);
   }
   t.mock.method(redis, 'hkeys', async () => []);

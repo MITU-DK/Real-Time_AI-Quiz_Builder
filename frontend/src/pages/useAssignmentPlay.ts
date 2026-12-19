@@ -43,7 +43,11 @@ export const useAssignmentPlay = (code: string) => {
           adopt(await getAttempt(code, saved, controller.signal));
         } catch (error) {
           if (controller.signal.aborted) return;
-          if (error instanceof ApiError && error.status === 401) { clearAttemptToken(code); token.current = null; }
+          // Only a refused token means there is no attempt. After any other failure the start form would begin a second one
+          // and lose the first.
+          if (!(error instanceof ApiError && error.status === 401)) { setInfo(null); throw error; }
+          clearAttemptToken(code);
+          token.current = null;
         }
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -56,12 +60,14 @@ export const useAssignmentPlay = (code: string) => {
 
   const questionIndex = state?.question?.index;
   const refreshing = useRef(false);
+  const sending = useRef(false);
   useEffect(() => {
     if (questionIndex === undefined) return;
     const timer = setInterval(() => {
       const left = Math.max(0, endsAt.current - Date.now());
       setSecondsLeft(Math.ceil(left / 1000));
-      if (left === 0 && !refreshing.current && token.current) {
+      // An answer on its way brings the next question itself, and may still be in time.
+      if (left === 0 && !refreshing.current && !sending.current && token.current) {
         refreshing.current = true;
         getAttempt(code, token.current).then(next => { setFeedback({ kind: 'late', points: 0 }); adopt(next); })
           .catch(() => undefined).finally(() => { refreshing.current = false; });
@@ -88,6 +94,7 @@ export const useAssignmentPlay = (code: string) => {
   const answer = async (given: PlayerAnswer) => {
     if (!state?.question || !token.current || pending) return;
     const { question } = state;
+    sending.current = true;
     setPending(true);
     setFormError('');
     try {
@@ -102,6 +109,7 @@ export const useAssignmentPlay = (code: string) => {
     } catch (error) {
       setFormError(error instanceof ApiError ? error.message : 'Could not send your answer. Please try again.');
     } finally {
+      sending.current = false;
       setPending(false);
     }
   };

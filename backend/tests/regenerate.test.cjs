@@ -18,7 +18,9 @@ test('the AI rewrites one question, and a bad reply never reaches the teacher', 
 
   reply = fresh;
   const ok = await call('POST', '/api/quizzes/regenerate-question', body);
-  assert.deepEqual([ok.status, ok.body], [200, { question: fresh }]);
+  assert.equal(ok.status, 200);
+  const { options, correct_option_index: right, ...rest } = ok.body.question; // the options come back in a random order
+  assert.deepEqual([rest, [...options].sort(), options[right]], [{ question_text: 'New question?', explanation: 'Because.' }, fresh.options, 'y']);
   assert.match(prompts[0], /Old question\?/);
   assert.match(prompts[0], /Other question\?/);
 
