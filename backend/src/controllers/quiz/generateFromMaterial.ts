@@ -1,8 +1,9 @@
 import multer from 'multer';
 import { NextFunction, Request, Response } from 'express';
 import { validDifficulty } from '../../schemas/quizValidation';
-import { enqueueGeneration } from '../../config/generationQueue';
+import { enqueueGeneration, sameRunningJob } from '../../config/generationQueue';
 import { increment } from '../../services/metrics';
+import { takeAiWork } from '../../services/aiQuota';
 import { checkMaterial, extractText, MAX_FILE_BYTES, MaterialError } from '../../services/material';
 
 // Uploads stay in memory for the length of the request and are never written to disk. The text field is allowed a few
@@ -57,8 +58,18 @@ export const generateFromMaterialController = async (req: Request, res: Response
     throw error;
   }
 
-  const queued = await enqueueGeneration({ hostId: req.user!.userId, topic: '', difficulty, numQuestions: count, material });
+  const request = { hostId: req.user!.userId, topic: '', difficulty, numQuestions: count, material };
+  const allowance = await takeAiWork(req.user!.userId, 'quiz');
+  if (!allowance.ok) {
+    const running = await sameRunningJob(request);
+    if (running) res.status(409).json({ error: 'A quiz is already being generated. Wait for it to finish.', jobId: running });
+    else res.status(429).json({ error: allowance.message });
+    return;
+  }
+  const queued = await enqueueGeneration(request)
+    .catch(async (error: unknown) => { await allowance.giveBack(); throw error; });
   if ('busy' in queued) {
+    await allowance.giveBack(); // the same quiz again: no new work
     res.status(409).json({ error: 'A quiz is already being generated. Wait for it to finish.', jobId: queued.jobId });
     return;
   }

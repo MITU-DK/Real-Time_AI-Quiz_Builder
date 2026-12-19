@@ -9,9 +9,38 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
 
-**🔗 [Live App](https://real-time-ai-quiz-builder.vercel.app/)** · **▶️ [Watch Demo](https://youtu.be/YTDhTV0_4sA)**
+**🔗 Live: [quizmat.duckdns.org](https://quizmat.duckdns.org)** — running on one AWS EC2 `t4g.small` (Arm) in Sydney, with HTTPS by Caddy.
 
-[![Quizmat Demo](https://img.youtube.com/vi/YTDhTV0_4sA/maxresdefault.jpg)](https://youtu.be/YTDhTV0_4sA)
+![A teacher asks the AI for a quiz on the solar system, reviews it, opens a game, and three players play it; the right side is one player's phone](docs/media/demo.gif)
+
+*Recorded from the real app: the teacher's screen on the left, one player's phone on the right, with the AI writing the quiz live (played at 1.2× speed). An [older video walkthrough](https://youtu.be/YTDhTV0_4sA) is from when the app was called QuizArena.*
+
+### How it fits together
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    H[Teacher's browser<br/>dashboard and host screen]
+    P[Players' phones]
+    S[Projector view]
+  end
+  H & P & S -->|HTTPS and WebSocket| C[Caddy<br/>TLS, HTTP to HTTPS]
+  C -->|/api, /socket.io| B[Node API<br/>Express + Socket.IO]
+  C -->|everything else| F[Frontend<br/>React build on nginx]
+  subgraph B_inside[Inside the Node process]
+    B
+    SCH[Game scheduler<br/>every 100 ms, with a lease]
+    W[AI worker<br/>BullMQ]
+    PDF[PDF reader<br/>own thread, time and memory limit]
+  end
+  B --> PG[(PostgreSQL<br/>users, quizzes, game phase and deadlines,<br/>answers, scores, reports)]
+  SCH --> PG
+  B --> R[(Redis<br/>who is online, rate limits,<br/>Socket.IO adapter, job queue, AI allowance)]
+  W --> R
+  W -->|quiz drafts, rewrites, summaries| G[Groq LLM API]
+```
+
+PostgreSQL is the source of truth for every game: the phase and the next deadline are rows, so a restart or a second server picks the game up where it was. Redis holds only what can be rebuilt or may expire. The details are under **Architecture & Technical Design** below.
 
 ---
 
@@ -48,6 +77,8 @@ Quizmat is a **Kahoot-style real-time multiplayer quiz platform** with an AI-fir
 - 💰 **Heist Mode** — The host can pick Heist instead of Classic in the lobby. Every right answer lets the player open one of three chests: two hold points, one lets them steal from another player. The room watches each theft live, and the leaderboard tells players who robbed them. What is inside is never sent before a chest is opened.
 - 👥 **Team Mode** — In the lobby the host turns on 2–4 teams. Players are dealt out evenly (a player who joins later takes the smallest team, and joins are serialised with a database lock so teams stay balanced), and the host can move anyone. A team's score is the **average** of its members' scores, so a bigger team gets no advantage; empty teams are left out. Team standings appear beside the individual ones on the leaderboard, game-over screen, results page and in `GET /api/game/:pin/results`. Teams cannot be changed once the game starts.
 - 🔥 **Streak Bonus** — From the second correct answer in a row a player earns +50, then +100, then +150 (capped), shown on their result screen after the round closes (never at answer time, which would leak correctness). The bonus is stored in the response row (`streak`, `streak_bonus`) and included in `points_awarded`, so stored results stay reproducible.
+- 🚪 **Remove a Player** — The host can remove a player in the lobby (one click on the name) or during the game (from the Players list, asked once). The player is told and sent back to the join page, everything they scored is deleted with them, and the leaderboard, results and report no longer show them. Points another player stole from them in Heist mode stay with the thief. No tab of the same browser can join that game again (there are no player accounts, so another device could), and if they were the last one being waited for, the question ends at once.
+- 🎫 **Daily AI Allowance** — Anyone can sign up, so each teacher may start 20 AI quizzes (topic and material together), 40 question rewrites and 20 class summaries per UTC day, and the whole site has its own daily limit (`AI_DAILY_SITE_LIMIT`, default 200) so the provider budget cannot run out. The generator shows how many quizzes are left today. Over a limit the request gets `429` with a message saying when it resets. A rewrite or summary the AI could not write is not counted, and a stored summary is shown again for free. Counting is done in Redis in one step; if Redis cannot count, the request is allowed rather than blocked.
 - 🎉 **Reactions and Projector View** — Players send one of five emoji (one per second per player, limited in Redis so it holds across instances); they float up the host screen and are never stored. `/host/:pin/screen` is a read-only, large-text view of the game for a classroom screen.
 - 📚 **Homework Mode** — A host assigns a quiz with a deadline (up to 90 days ahead) and shares the link `/a/<code>`. Students need no account: they enter a name and play alone, one question at a time, each timed by the **server** (a refresh keeps the place and never extends the timer; an answer after the limit scores nothing and the attempt moves on). Scoring matches live games, names are unique per assignment ignoring case (a second "Rahul" is asked to pick another name), and new attempts are refused after the deadline. The host sees a leaderboard of submissions and the same plain-count report with CSV export. A quiz cannot be edited while one of its assignments is open. The attempt token is stored hashed, and students have their own rate limits so a whole class on one school address is not blocked.
 - 📊 **Post-game Report** — The results page has a **Questions** tab built from plain counts, with no statistics: per question how many answered, the percent correct, the average answer time, how often each option was chosen (as bars) and the most chosen wrong answer; per player the correct answers. `GET /api/game/:pin/report` returns the same numbers, and two buttons download the standings and the question table as CSV (nicknames that start with `=`, `+`, `-` or `@` are neutralised so a spreadsheet cannot run them as formulas).
@@ -88,6 +119,8 @@ HOST                    SERVER                    PLAYERS
   |<- answer_count_updated (host only)                |
   |<- reaction (host only, not stored) <-- send_reaction (rate limited)
   |-- set_teams / move_player (lobby only) --> teams_updated (broadcast)
+  |-- remove_player ------>|-- removed_from_game ----->|  (that player only; player_left to the room)
+  |-- close_lobby -------->|-- game_closed ----------->|  (lobby only: it is deleted and players are told)
   |                       |                          |
   |     [scheduler fires on tDeadline]               |
   |<- question_end (broadcast) --------------------->|
@@ -209,8 +242,8 @@ Open `http://localhost:5173`, choose **Create a teacher account**, generate a dr
 - **Several instances are supported.** Set a distinct `INSTANCE_ID` per process (shown in logs and in `GET /health`); everything else is shared through PostgreSQL and Redis. See **Scaling** below. Redis must be reachable by every instance, since broadcasts, connection recovery and rate-limit counters all use it. Set `RATE_LIMIT_STORE=memory` only for a single process in development.
 - **Shutdown.** `SIGTERM` and `SIGINT` stop the scheduler after its current transition, close sockets, then release PostgreSQL and Redis connections. A forced exit follows after ten seconds.
 - **Logs and metrics.** Logs are one JSON object per line with numeric correlation IDs (`sessionId`, `questionIndex`) and never nicknames, PINs, resume tokens or answers; set `LOG_LEVEL` to `debug`, `info` (default), `warn` or `error`. Set `METRICS_TOKEN` to enable `GET /metrics`; watch `scheduler.stalled_sessions`, `scheduler.transition_failures`, `scheduler.transition_retries` and the `scheduler.lateness_ms` timing. A session that keeps failing logs `transition_failed` at doubling attempts and `transition_stalled` after about five seconds.
-- **Housekeeping.** Lobbies that were never started are removed after 12 hours. Redis presence keys expire after 24 hours.
-- **Rate limits.** Only *failed* sign-ins count (10 per account and 100 per network per 15 minutes), so a classroom sharing one address can sign in and refresh freely. Other API routes allow 300 requests per 15 minutes per address; asking whether a generated quiz is ready has its own, larger budget.
+- **Housekeeping.** A lobby the host cancels is deleted at once and its players are told; one that was simply left is removed after 12 hours. A game cannot start with nobody in it (checked on the server, not only by the disabled button). Redis presence keys expire after 24 hours.
+- **Rate limits.** Only *failed* sign-ins count (10 per account and 100 per network per 15 minutes), so a classroom sharing one address can sign in and refresh freely. Other API routes allow 300 requests per 15 minutes per address; asking whether a generated quiz is ready has its own, larger budget. AI work also has a daily allowance per account and for the whole site (see **Daily AI Allowance**).
 
 
 ---
@@ -225,6 +258,7 @@ Open `http://localhost:5173`, choose **Create a teacher account**, generate a dr
 | `GET` | `/api/quizzes?limit=&cursor=` | ✅ JWT | List host's quizzes, newest first, paginated |
 | `POST` | `/api/quizzes/generate-from-material` | ✅ JWT | Queue a draft written from an uploaded PDF/text file or pasted text (`multipart/form-data`: `file` or `text`, `difficulty`, `numQuestions`); `202 {jobId}`, `413` over 5 MB, `422` for unusable material (scanned PDF, over 30 pages, too short or long), same queue and rate limit as `/generate` |
 | `POST` | `/api/quizzes/generate` | ✅ JWT | Queue an AI quiz draft; returns `202 {jobId}` (`409` with the running job's id if the same request is already running; a different request replaces it) |
+| `GET` | `/api/usage` | ✅ JWT | Today's AI allowance: `{ quiz, rewrite, summary }`, each `{ used, limit }`. AI routes answer `429` once a limit is reached |
 | `GET` | `/api/jobs/:id` | ✅ JWT | Job status `queued`, `running`, `done` (with the draft) or `failed`; owner only, kept for one hour |
 | `POST` | `/api/quizzes` | ✅ JWT | Save quiz to database |
 | `GET` | `/api/quizzes/:id` | ✅ JWT | Read a quiz with its questions |

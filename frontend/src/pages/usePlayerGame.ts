@@ -82,11 +82,26 @@ export const usePlayerGame = () => {
     // The deadline comes from the backend, so every phone counts down to the same moment.
     socket.on('show_countdown', ({ tDeadline }) => setCountdownDeadline(tDeadline));
 
+    // The host closed the lobby before starting: there is no game to wait for any more.
+    socket.on('game_closed', () => {
+      sessionStorage.removeItem(`player:${pin}`);
+      navigate('/play', { replace: true, state: { notice: 'The host closed this game.' } });
+    });
+
+    // The host removed this player. The credential is kept for the whole browser, so joining this game again from any tab
+    // of it is refused. The server checks removal per game, so a later game that gets the same PIN is not affected.
+    socket.on('removed_from_game', () => {
+      try { localStorage.setItem(`removed:${pin}`, resumeToken); } catch { /* storage may be off; the tab still has it */ }
+      navigate('/play', { replace: true, state: { notice: 'The host removed you from this game.' } });
+    });
+
     setPhase('lobby');
 
     return () => {
       socket.off('connect', rejoin);
       socket.off('show_countdown');
+      socket.off('removed_from_game');
+      socket.off('game_closed');
       disconnectSocket();
       useGameStore.getState().resetGame();
     };

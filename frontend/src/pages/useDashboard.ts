@@ -1,6 +1,6 @@
 import { useState, useEffect, useReducer, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { errorMessage, getMyQuizzes, startGeneration, startMaterialGeneration, getJob, saveQuiz, hostGame, deleteQuiz, duplicateQuiz, listSessions } from '../services/api';
+import { errorMessage, getUsage, type AiUsage, getMyQuizzes, startGeneration, startMaterialGeneration, getJob, saveQuiz, hostGame, deleteQuiz, duplicateQuiz, listSessions } from '../services/api';
 import { useAuthStore } from '../store/useAuthStore';
 import { waitForDraft } from '../services/generation';
 import { checkMaterialInput } from '../services/material';
@@ -19,6 +19,7 @@ export const useDashboard = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [resultsPin, setResultsPin] = useState('');
+  const [usage, setUsage] = useState<AiUsage | null>(null);
   const [hostingQuizId, setHostingQuizId] = useState<number | null>(null);
   // A ref, not state, closes the gap between two clicks inside one render: the second click sees the lock immediately.
   const hostingLock = useRef(false);
@@ -90,6 +91,10 @@ export const useDashboard = () => {
     }
   };
 
+  // Only a hint on screen: the server decides. Asked again after every generation, which is when it changes.
+  const refreshUsage = () => { getUsage().then(setUsage).catch(() => undefined); };
+  useEffect(refreshUsage, []);
+
   const handleGenerate = async () => {
     if (gen.status === 'queued' || gen.status === 'running') return;
     if (gen.source === 'topic' && !gen.topic.trim()) return;
@@ -113,6 +118,8 @@ export const useDashboard = () => {
     } catch (err) {
       if (run.current !== mine || controller.signal.aborted) return;
       dispatch({ type: 'failed', message: errorMessage(err, 'Could not generate a quiz.') });
+    } finally {
+      refreshUsage();
     }
   };
 
@@ -201,6 +208,7 @@ export const useDashboard = () => {
     gen, dispatch, saving,
     generating: gen.status === 'queued' || gen.status === 'running',
     generationStatus: gen.status,
+    quizzesLeft: usage ? Math.max(0, usage.quiz.limit - usage.quiz.used) : null, quizLimit: usage?.quiz.limit ?? null,
     handleGenerate, cancelGeneration, discardDraft, editDraft, openGenerator, closeGenerator,
     // One banner for everything that can go wrong on this page, including a failed generation.
     error: error || gen.error,

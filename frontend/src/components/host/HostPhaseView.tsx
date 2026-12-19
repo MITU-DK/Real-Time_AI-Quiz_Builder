@@ -8,13 +8,14 @@ import HeistView from './HeistView';
 import LeaderboardView from './LeaderboardView';
 import GameOverView from './GameOverView';
 import ReactionLayer from '../shared/ReactionLayer';
+import PlayersPanel from './PlayersPanel';
 import type { useHostGame } from '../../pages/useHostGame';
 
 type HostGame = ReturnType<typeof useHostGame>;
 
 const HostPhaseView = ({ game, readOnly }: { game: HostGame; readOnly: boolean }) => {
   const { pin, phase, players, totalPlayers, currentQuestion, correctOptionIndex, correctAnswer, leaderboard, finalLeaderboard, countdown,
-    answerCount, timeRemaining, teamCount, assignments, teams, mode, heist, setMode, handleStartGame, setTeams, movePlayer } = game;
+    answerCount, timeRemaining, teamCount, assignments, teams, mode, heist, setMode, handleStartGame, setTeams, movePlayer, removePlayer, closeLobby } = game;
 
   let screen;
   if (countdown !== null) {
@@ -29,7 +30,7 @@ const HostPhaseView = ({ game, readOnly }: { game: HostGame; readOnly: boolean }
   } else if (phase === 'idle' || phase === 'lobby') {
     screen = (
       <LobbyView pin={pin ?? ''} players={players} totalPlayers={totalPlayers} teamCount={teamCount} assignments={assignments}
-        readOnly={readOnly} mode={mode} onSetMode={setMode} onStart={handleStartGame} onSetTeams={setTeams} onMovePlayer={movePlayer} />
+        readOnly={readOnly} mode={mode} onSetMode={setMode} onStart={handleStartGame} onSetTeams={setTeams} onMovePlayer={movePlayer} onRemovePlayer={removePlayer} onClose={closeLobby} />
     );
   } else if (phase === 'question' && currentQuestion) {
     screen = <QuestionView question={currentQuestion} timeRemaining={timeRemaining} answerCount={answerCount} totalPlayers={currentQuestion.playerCount} />;
@@ -48,7 +49,9 @@ const HostPhaseView = ({ game, readOnly }: { game: HostGame; readOnly: boolean }
       </div>
     );
   }
-  return <>{screen}<ReactionLayer /></>;
+  // During the game the host can still remove someone; the projector never shows this.
+  const playing = !readOnly && countdown === null && ['question', 'heist', 'results', 'leaderboard'].includes(phase);
+  return <>{screen}{playing && <PlayersPanel players={players} onRemove={removePlayer} />}<ReactionLayer /></>;
 };
 
 export default HostPhaseView;

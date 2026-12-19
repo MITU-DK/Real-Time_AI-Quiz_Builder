@@ -112,6 +112,10 @@ export const startMaterialGeneration = (input: { file?: File; text?: string }, d
   return followRunningJob(() => request<{ jobId: string }>('/quizzes/generate-from-material', { method: 'POST', body: form }));
 };
 
+// How much of today's AI allowance this teacher has used.
+export type AiUsage = Record<'quiz' | 'rewrite' | 'summary', { used: number; limit: number }>;
+export const getUsage = () => request<AiUsage>('/usage');
+
 export const getJob = (jobId: string) => request<JobView>(`/jobs/${encodeURIComponent(jobId)}`);
 
 export type QuizInput = { title: string; topic: string; difficulty: string; questions: QuestionInput[] };

@@ -7,7 +7,7 @@ import { hostRoom, playersGone } from '../../services/presence';
 
 // True when everyone who has not answered left the game a while ago. Without this, one closed tab would make the whole
 // class sit through every question's full time.
-async function onlyTheGoneAreMissing(pin: string, sessionId: number, questionId: number): Promise<boolean> {
+export async function onlyTheGoneAreMissing(pin: string, sessionId: number, questionId: number): Promise<boolean> {
   const gone = await playersGone(pin);
   if (!gone.length) return false;
   const waiting = await pool.query(

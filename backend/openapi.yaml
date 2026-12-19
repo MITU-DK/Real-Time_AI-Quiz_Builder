@@ -468,6 +468,27 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/usage:
+    get:
+      tags: [Jobs]
+      summary: Today's AI allowance of the signed-in teacher
+      description: >-
+        Each teacher may start 20 AI quizzes (topic and material together), 40 question rewrites and 20 class summaries per
+        UTC day; the site as a whole has its own daily limit (AI_DAILY_SITE_LIMIT, default 200). Over a limit those requests
+        answer `429` with a message that says when it resets.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Used and allowed per kind of AI work
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quiz: { $ref: '#/components/schemas/Allowance' }
+                  rewrite: { $ref: '#/components/schemas/Allowance' }
+                  summary: { $ref: '#/components/schemas/Allowance' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /api/game/host:
     post:
       tags: [Games]
@@ -724,6 +745,11 @@ components:
     NotFound: { description: Not found (or not yours), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     TooManyRequests: { description: Rate limit reached, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   schemas:
+    Allowance:
+      type: object
+      properties:
+        used: { type: integer }
+        limit: { type: integer }
     AssignmentInfo: { type: object, properties: { title: { type: string }, deadline: { type: string, format: date-time }, open: { type: boolean }, questionCount: { type: integer } } }
     AttemptState:
       type: object
