@@ -13,31 +13,35 @@
 
 ![A teacher asks the AI for a quiz on the solar system, reviews it, opens a game, and three players play it; the right side is one player's phone](docs/media/demo.gif)
 
-*Recorded from the real app: the teacher's screen on the left, one player's phone on the right, with the AI writing the quiz live (played at 1.2× speed). An [older video walkthrough](https://youtu.be/YTDhTV0_4sA) is from when the app was called QuizArena.*
+*Recorded on a laptop from the real app (hence `localhost` in the join address): the teacher's screen on the left, one player's phone on the right, with the AI writing the quiz live (played at 1.2× speed). An [older video walkthrough](https://youtu.be/YTDhTV0_4sA) is from when the app was called QuizArena.*
 
 ### How it fits together
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph Clients
-    H[Teacher's browser<br/>dashboard and host screen]
+    direction LR
+    H[Teacher's browser]
     P[Players' phones]
     S[Projector view]
   end
-  H & P & S -->|HTTPS and WebSocket| C[Caddy<br/>TLS, HTTP to HTTPS]
-  C -->|/api, /socket.io| B[Node API<br/>Express + Socket.IO]
-  C -->|everything else| F[Frontend<br/>React build on nginx]
-  subgraph B_inside[Inside the Node process]
-    B
-    SCH[Game scheduler<br/>every 100 ms, with a lease]
-    W[AI worker<br/>BullMQ]
-    PDF[PDF reader<br/>own thread, time and memory limit]
+  Clients -->|HTTPS and WebSocket| C[Caddy: TLS, HTTP to HTTPS]
+  C -->|everything else| F[Frontend: React build on nginx]
+  C -->|/api, /socket.io| B
+  subgraph Node[One Node process]
+    direction LR
+    B[API: Express and Socket.IO]
+    SCH[Game scheduler: every 100 ms, with a lease]
+    W[Quiz-draft worker: BullMQ]
+    PDF[PDF reader: own thread, time and memory limit]
   end
-  B --> PG[(PostgreSQL<br/>users, quizzes, game phase and deadlines,<br/>answers, scores, reports)]
+  B -->|rewrites and summaries, called directly| G
+  W -->|quiz drafts| G
+  B --> PG[(PostgreSQL: users, quizzes, game phase and deadlines, answers, scores, reports)]
   SCH --> PG
-  B --> R[(Redis<br/>who is online, rate limits,<br/>Socket.IO adapter, job queue, AI allowance)]
+  B --> R[(Redis: who is online, rate limits, Socket.IO adapter, job queue, AI allowance)]
   W --> R
-  W -->|quiz drafts, rewrites, summaries| G[Groq LLM API]
+  G[Groq LLM API]
 ```
 
 PostgreSQL is the source of truth for every game: the phase and the next deadline are rows, so a restart or a second server picks the game up where it was. Redis holds only what can be rebuilt or may expire. The details are under **Architecture & Technical Design** below.
