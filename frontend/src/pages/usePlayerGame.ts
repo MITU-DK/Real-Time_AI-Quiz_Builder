@@ -70,15 +70,17 @@ export const usePlayerGame = () => {
     setMyPlayer(playerId, nickname);
 
     const socket = connectSocket();
-    const rejoin = () => socket.emit('rejoin_room', { playerId, pin, resumeToken });
+    // The clock is measured only now: a message sent before the connection is open waits in a queue, and the time it waited
+    // would count as clock difference. From far away that closed every question too early.
+    const rejoin = () => {
+      socket.emit('rejoin_room', { playerId, pin, resumeToken });
+      socket.emit('sync_time', { t0: Date.now() });
+    };
     socket.on('connect', rejoin);
     if (socket.connected) rejoin();
 
     // The deadline comes from the backend, so every phone counts down to the same moment.
     socket.on('show_countdown', ({ tDeadline }) => setCountdownDeadline(tDeadline));
-
-    // NTP clock sync
-    socket.emit('sync_time', { t0: Date.now() });
 
     setPhase('lobby');
 

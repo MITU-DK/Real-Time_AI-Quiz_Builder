@@ -1,8 +1,9 @@
 const assert = require('node:assert/strict');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+after(() => require('../src/config/redis').redis.disconnect());
 
 // Set QUIZ_TEST_DATABASE_URL to a disposable PostgreSQL database to run this integration test.
 test('round close settles accepted answers once and publishes final ranks atomically', {

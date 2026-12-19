@@ -97,7 +97,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
-          description: A generation is already running for this host
+          description: The same request is already running for this host (a different one replaces it)
           content:
             application/json:
               schema:
@@ -135,7 +135,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
-          description: A generation is already running for this host
+          description: The same request is already running for this host (a different one replaces it)
           content:
             application/json:
               schema:

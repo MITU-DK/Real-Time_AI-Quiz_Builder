@@ -13,6 +13,16 @@ export const quizGenerationLimiter = rateLimit({
   legacyHeaders: false, // Disable the `X-RateLimit-*` headers
 });
 
+// The page asks every 1.5 seconds while a quiz is written, so one quiz can take a hundred requests.
+export const jobLimiter = rateLimit({
+  ...sharedLimiterOptions('job'),
+  windowMs: 15 * 60 * 1000,
+  max: 3000,
+  message: { error: 'Too many requests from this network. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // Writing a weak-spots summary is one small AI call; 10 per 5 minutes per IP leaves room for regenerating a few times.
 export const summaryLimiter = rateLimit({
   ...sharedLimiterOptions('summary'),

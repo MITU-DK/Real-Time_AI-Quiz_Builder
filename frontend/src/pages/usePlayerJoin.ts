@@ -5,6 +5,14 @@ import { useGameStore } from '../store/useGameStore';
 
 interface Registration { playerId: number; nickname: string; pin: string; resumeToken: string }
 
+// The credential of a player who already joined this game in this tab and came back to the join page.
+const savedCredential = (pin: string): string | null => {
+  try {
+    const { resumeToken } = JSON.parse(sessionStorage.getItem(`player:${pin}`) ?? '{}') as { resumeToken?: unknown };
+    return typeof resumeToken === 'string' && /^[a-f0-9]{64}$/.test(resumeToken) ? resumeToken : null;
+  } catch { return null; }
+};
+
 export const usePlayerJoin = () => {
   const [params] = useSearchParams();
   const [pin, setPin] = useState(() => (params.get('pin') ?? '').replace(/\D/g, '').slice(0, 6));
@@ -22,7 +30,7 @@ export const usePlayerJoin = () => {
     setError('');
     setLoading(true);
     const key = `join:${pin}:${nickname.trim()}`;
-    const resumeToken = sessionStorage.getItem(key) ?? Array.from(crypto.getRandomValues(new Uint8Array(32)),
+    const resumeToken = savedCredential(pin) ?? sessionStorage.getItem(key) ?? Array.from(crypto.getRandomValues(new Uint8Array(32)),
       byte => byte.toString(16).padStart(2, '0')).join('');
     sessionStorage.setItem(key, resumeToken);
     const socket = connectSocket();

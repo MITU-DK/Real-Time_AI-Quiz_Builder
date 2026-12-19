@@ -48,6 +48,9 @@ const plain = (text: string) => text.normalize('NFKC').trim().replace(/\s+/g, ' 
 // The same comparison as plain_answer() in migration 007.
 export const sameText = (a: string, b: string) => plain(a) === plain(b);
 
+// Two answers that read the same cannot both be graded fairly. Capitals count: "mA" and "MA" are different answers.
+const allDifferent = (options: string[]) => new Set(options.map(o => o.normalize('NFC').trim().replace(/\s+/g, ' '))).size === options.length;
+
 // Stores the options in a mixed order, with the right sequence as the key. A browser is only ever sent the options, so
 // the order they arrive in must not be the answer.
 function shuffled(inOrder: string[]): { options: string[]; answer: number[] } {
@@ -84,7 +87,7 @@ export function readQuestion(raw: unknown): StoredQuestion | null {
 
   const options = q.options;
   const [fewest, most] = type === 'true_false' ? [2, 2] : type === 'order' ? [3, 4] : [2, 4];
-  if (!Array.isArray(options) || options.length < fewest || options.length > most || !options.every(o => validText(o, 500))) return null;
+  if (!Array.isArray(options) || options.length < fewest || options.length > most || !options.every(o => validText(o, 500)) || !allDifferent(options)) return null;
 
   if (type === 'multi') {
     if (!optionNumbers(q.answer, options.length)) return null;
@@ -100,6 +103,22 @@ export function readQuestion(raw: unknown): StoredQuestion | null {
   const correct = q.correct_option_index;
   if (!Number.isInteger(correct) || (correct as number) < 0 || (correct as number) >= options.length) return null;
   return { ...base, options, correct_option_index: correct as number, answer: null };
+}
+
+// An option or explanation that names another option by its letter or position, and options that talk about the others
+// ("all of the above"), only make sense in the order they were written.
+const NAMES_A_PLACE = /\b([Oo]ption|[Aa]nswer|[Cc]hoice)s?\s+\(?[A-D1-4]\b|\b[A-D]\s*(and|or|&)\s*[A-D]\b|\b([Ff]irst|[Ss]econd|[Tt]hird|[Ff]ourth|[Ll]ast) (option|answer|choice)\b/;
+const SPEAKS_OF_OTHERS = /\b(above|below)\b|\b(all|none|both|neither|either) of (these|them|the)\b|उपरोक्त|उपर्युक्त/i;
+
+// Language models put the right answer first far too often, which players notice. This gives it a random place.
+export function mixOptions<Q extends { options: string[]; correct_option_index: number; explanation?: string | null }>(q: Q): Q {
+  if ([...q.options, q.explanation ?? ''].some(text => NAMES_A_PLACE.test(text)) || q.options.some(o => SPEAKS_OF_OTHERS.test(o))) return q;
+  const places = q.options.map((_, i) => i);
+  for (let i = places.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [places[i], places[j]] = [places[j], places[i]];
+  }
+  return { ...q, options: places.map(place => q.options[place]), correct_option_index: places.indexOf(q.correct_option_index) };
 }
 
 // What the AI must return: a multiple choice question with exactly four options.

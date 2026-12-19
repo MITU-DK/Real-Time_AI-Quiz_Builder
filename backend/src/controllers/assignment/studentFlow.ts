@@ -5,6 +5,7 @@ import { inTransaction } from '../../db/inTransaction';
 import pool from '../../db/pool';
 import { logger } from '../../services/logger';
 import { fitsAnAnswer, QuestionType } from '../../schemas/quizValidation';
+import { cleanName } from '../../schemas/text';
 import { increment } from '../../services/metrics';
 
 // Student side of homework mode. No account: a student is identified by an attempt token handed out when they
@@ -97,9 +98,8 @@ export const getAssignmentInfo = async (req: Request, res: Response): Promise<vo
 // POST /api/a/:code/start { nickname }
 export const startAttempt = async (req: Request, res: Response): Promise<void> => {
   const code = normalCode(req.params.code);
-  const raw = req.body?.nickname;
-  const nickname = typeof raw === 'string' ? raw.trim() : '';
-  if (nickname.length < 1 || nickname.length > 50) { res.status(400).json({ error: 'Enter a name of 1–50 characters.' }); return; }
+  const nickname = cleanName(req.body?.nickname, 50);
+  if (!nickname) { res.status(400).json({ error: 'Enter a name of 1–50 characters.' }); return; }
   if (!CODE_PATTERN.test(code)) { res.status(404).json({ error: 'Assignment not found.' }); return; }
 
   try {

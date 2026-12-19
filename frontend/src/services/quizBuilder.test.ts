@@ -99,6 +99,12 @@ describe('what is sent and what is shown', () => {
 });
 
 describe('problemsOf', () => {
+  it('asks for different answers, because only one of two equal ones can be right', () => {
+    const quiz = (options: string[]) => fromDraft(draft([{ question_text: 'Q', options, correct_option_index: 0 }]), 'Topic');
+    expect(problemsOf(quiz(['Paris', 'Rome', ' Paris '])).map(p => p.message)).toEqual(['Question 1: two answers are the same.']);
+    expect(problemsOf(quiz(['mA', 'MA']))).toEqual([]);
+  });
+
   it('says what to fix, question by question', () => {
     const quiz = { ...blankQuiz(), questions: fromDraft(draft([
       { ...ab(' ') }, { ...ab('q'), options: ['a', ''] }, { ...ab('q'), correct_option_index: null },
