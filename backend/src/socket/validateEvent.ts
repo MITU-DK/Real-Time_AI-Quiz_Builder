@@ -3,7 +3,7 @@ import { fitsAnAnswer } from '../schemas/quizValidation';
 import { isReaction } from '../config/reactions';
 
 const limits = new Map(Object.entries({
-  join_room: 5, rejoin_room: 8, join_as_host: 8, start_game: 5, submit_answer: 30, sync_time: 30, send_reaction: 30, set_teams: 20, move_player: 60, remove_player: 30,
+  join_room: 5, rejoin_room: 8, join_as_host: 8, start_game: 5, submit_answer: 30, sync_time: 30, send_reaction: 30, set_teams: 20, move_player: 60, remove_player: 30, close_lobby: 5,
   set_mode: 20, open_chest: 15, steal_from: 30,
 }));
 

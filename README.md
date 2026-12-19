@@ -91,6 +91,7 @@ HOST                    SERVER                    PLAYERS
   |<- reaction (host only, not stored) <-- send_reaction (rate limited)
   |-- set_teams / move_player (lobby only) --> teams_updated (broadcast)
   |-- remove_player ------>|-- removed_from_game ----->|  (that player only; player_left to the room)
+  |-- close_lobby -------->|-- game_closed ----------->|  (lobby only: it is deleted and players are told)
   |                       |                          |
   |     [scheduler fires on tDeadline]               |
   |<- question_end (broadcast) --------------------->|
@@ -212,7 +213,7 @@ Open `http://localhost:5173`, choose **Create a teacher account**, generate a dr
 - **Several instances are supported.** Set a distinct `INSTANCE_ID` per process (shown in logs and in `GET /health`); everything else is shared through PostgreSQL and Redis. See **Scaling** below. Redis must be reachable by every instance, since broadcasts, connection recovery and rate-limit counters all use it. Set `RATE_LIMIT_STORE=memory` only for a single process in development.
 - **Shutdown.** `SIGTERM` and `SIGINT` stop the scheduler after its current transition, close sockets, then release PostgreSQL and Redis connections. A forced exit follows after ten seconds.
 - **Logs and metrics.** Logs are one JSON object per line with numeric correlation IDs (`sessionId`, `questionIndex`) and never nicknames, PINs, resume tokens or answers; set `LOG_LEVEL` to `debug`, `info` (default), `warn` or `error`. Set `METRICS_TOKEN` to enable `GET /metrics`; watch `scheduler.stalled_sessions`, `scheduler.transition_failures`, `scheduler.transition_retries` and the `scheduler.lateness_ms` timing. A session that keeps failing logs `transition_failed` at doubling attempts and `transition_stalled` after about five seconds.
-- **Housekeeping.** Lobbies that were never started are removed after 12 hours. Redis presence keys expire after 24 hours.
+- **Housekeeping.** A lobby the host cancels is deleted at once and its players are told; one that was simply left is removed after 12 hours. A game cannot start with nobody in it (checked on the server, not only by the disabled button). Redis presence keys expire after 24 hours.
 - **Rate limits.** Only *failed* sign-ins count (10 per account and 100 per network per 15 minutes), so a classroom sharing one address can sign in and refresh freely. Other API routes allow 300 requests per 15 minutes per address; asking whether a generated quiz is ready has its own, larger budget. AI work also has a daily allowance per account and for the whole site (see **Daily AI Allowance**).
 
 

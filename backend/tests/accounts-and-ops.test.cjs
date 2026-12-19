@@ -80,7 +80,7 @@ test('registration normalizes email, bounds input and reports concurrent duplica
   assert.deepEqual(inserted, ['ann@example.com']);
   assert.equal((await ok.json()).user.display_name, 'Ann');
 
-  for (const bad of [{ email: 'nope' }, { password: 'short' }, { password: 'é'.repeat(37) },
+  for (const bad of [{ email: 'nope' }, { password: 'short' }, { password: ' '.repeat(8) }, { password: '  abc  \t  ' }, { password: 'é'.repeat(37) },
     { display_name: 'x'.repeat(101) }, { display_name: '   ' }, { email: 42 }]) {
     assert.equal((await json(root, '/api/auth/register', { ...valid, ...bad })).status, 400, JSON.stringify(bad));
   }

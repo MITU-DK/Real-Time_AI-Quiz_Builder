@@ -11,6 +11,7 @@ import { handleReaction } from './reaction.handler';
 import { handleTeams } from './teams.handler';
 import { handleHeist } from './heist.handler';
 import { handleRemovePlayer } from './removePlayer.handler';
+import { handleCloseLobby } from './closeLobby.handler';
 
 type GameNamespace = Namespace<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
@@ -26,6 +27,7 @@ export { advanceToQuestion };
 export const handleGame = (namespace: GameNamespace, socket: GameSocket): void => {
   handleStartGame(namespace, socket);
   handleRemovePlayer(namespace, socket);
+  handleCloseLobby(namespace, socket);
   handleSubmitAnswer(namespace, socket);
   handleReaction(namespace, socket);
   handleTeams(namespace, socket);

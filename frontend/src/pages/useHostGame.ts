@@ -28,6 +28,7 @@ export const useHostGame = () => {
   const setTeams = useGameStore((s) => s.setTeams);
   const movePlayer = useGameStore((s) => s.movePlayer);
   const removePlayer = useGameStore((s) => s.removePlayer);
+  const closeLobby = useGameStore((s) => s.closeLobby);
   const setPin = useGameStore((s) => s.setPin);
   const setIsHost = useGameStore((s) => s.setIsHost);
   const resetGame = useGameStore((s) => s.resetGame);
@@ -93,6 +94,7 @@ export const useHostGame = () => {
     setTeams,
     movePlayer,
     removePlayer,
+    closeLobby,
     handleStartGame
   };
 };
