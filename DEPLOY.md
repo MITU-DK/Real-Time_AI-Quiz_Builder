@@ -26,8 +26,10 @@ Two backends behind a load balancer, with a kill-one-instance test, are in `depl
 | `NODE_ENV` | | `production` in deployments |
 | `PORT` | | Default `3001` |
 | `GROQ_API_KEY` | for AI generation | Without it, generation jobs fail with a generic message; everything else works |
+| `AI_DAILY_SITE_LIMIT` | | AI requests the whole site may make per UTC day, default `200`. Set it to what your provider plan allows. Each teacher also has their own daily allowance (20 quizzes, 40 rewrites, 20 summaries) |
 | `INSTANCE_ID` | | Stable name of this process (logs, `/health`, scheduler leases). Default is hostname plus process id |
 | `SCHEDULER_LEASE_MS` | | Scheduler lease length, default `5000`; it must exceed your slowest game transition |
+| `API_RATE_LIMIT` | | API requests per address per 15 minutes, default `300` (sign-in, generation and polling have their own limits) |
 | `RATE_LIMIT_STORE` | | `redis` (default, shared by all instances) or `memory` (single process or tests) |
 | `RUN_WORKER` | | `true` (default) runs the generation worker inside the API; `false` when you run `npm run worker` separately |
 | `GENERATION_TIMEOUT_MS` | | Time limit for one AI attempt, default `45000`; a job has 3 attempts with exponential backoff |

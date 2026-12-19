@@ -21,7 +21,17 @@ interface LobbyViewProps {
   onStart: () => void;
   onSetTeams: (teamCount: number) => void;
   onMovePlayer: (playerId: number, teamIndex: number) => void;
+  onRemovePlayer: (playerId: number) => void;
+  onClose: () => void; // the lobby is deleted and the players are told
 }
+
+// Removes a player. In the lobby one click is enough: nobody has played yet, and a name can be offensive.
+const RemoveButton = ({ name, onRemove, className }: { name: string; onRemove: () => void; className: string }) => (
+  <button type="button" onClick={onRemove} aria-label={`Remove ${name}`} title={`Remove ${name}`}
+    className={`grid h-7 w-7 flex-none place-items-center rounded-full transition ${className}`}>
+    <X size={15} aria-hidden="true" />
+  </button>
+);
 
 const TEAM_CHOICES = [0, 2, 3, 4].map(value => ({ value, name: value === 0 ? 'Off' : String(value) }));
 const MODES: { value: GameMode; name: string }[] = [{ value: 'classic', name: 'Classic' }, { value: 'heist', name: 'Heist' }];
@@ -40,7 +50,7 @@ function Choice<T>({ label, choices, value, onChoose }: { label: string; choices
   );
 }
 
-const LobbyView = ({ pin, players, totalPlayers, teamCount, assignments, mode, onSetMode, readOnly, onStart, onSetTeams, onMovePlayer }: LobbyViewProps) => {
+const LobbyView = ({ pin, players, totalPlayers, teamCount, assignments, mode, onSetMode, readOnly, onStart, onSetTeams, onMovePlayer, onRemovePlayer, onClose }: LobbyViewProps) => {
   const navigate = useNavigate();
   const { teams, unassigned } = groupByTeam(players, assignments, teamCount);
   const joinAddress = `${window.location.host}/play`;
@@ -82,8 +92,9 @@ const LobbyView = ({ pin, players, totalPlayers, teamCount, assignments, mode, o
           {teamCount === 0 ? (
             <ul className="mt-6 flex flex-wrap gap-3">
               {players.map((p, i) => (
-                <li key={p.playerId} className="animate-pop rounded-full border-[2.5px] border-white bg-white px-5 py-2 text-xl font-extrabold text-ink" style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }}>
+                <li key={p.playerId} className={`animate-pop flex items-center gap-1.5 rounded-full border-[2.5px] border-white bg-white py-2 text-xl font-extrabold text-ink ${readOnly ? 'px-5' : 'pl-5 pr-2'}`} style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }}>
                   {p.nickname}
+                  {!readOnly && <RemoveButton name={p.nickname} onRemove={() => onRemovePlayer(p.playerId)} className="text-ink/50 hover:bg-answer-red hover:text-white" />}
                 </li>
               ))}
               {players.length === 0 && <li className="hint text-lg">Names appear here as people join.</li>}
@@ -97,12 +108,13 @@ const LobbyView = ({ pin, players, totalPlayers, teamCount, assignments, mode, o
                     {team.players.map(p => (
                       <li key={p.playerId} className="flex items-center justify-between gap-2 rounded-xl bg-white/85 px-2.5 py-1.5 font-semibold text-ink">
                         <span className="truncate">{p.nickname}</span>
-                        {!readOnly && (
+                        {!readOnly && (<span className="flex items-center gap-1">
                           <select aria-label={`Move ${p.nickname} to another team`} value={team.teamIndex} onChange={e => onMovePlayer(p.playerId, Number(e.target.value))}
                             className="rounded-lg border-2 border-ink/30 bg-white px-1 text-sm">
                             {teams.map(t => <option key={t.teamIndex} value={t.teamIndex}>{teamName(t.teamIndex)}</option>)}
                           </select>
-                        )}
+                          <RemoveButton name={p.nickname} onRemove={() => onRemovePlayer(p.playerId)} className="text-ink/50 hover:bg-answer-red hover:text-white" />
+                        </span>)}
                       </li>
                     ))}
                   </ul>
@@ -117,7 +129,7 @@ const LobbyView = ({ pin, players, totalPlayers, teamCount, assignments, mode, o
       {!readOnly && (
         <footer className="sticky bottom-0 border-t-[2.5px] border-white/20 bg-ink/95 px-6 py-4 backdrop-blur sm:px-10">
           <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-4">
-            <button onClick={() => navigate('/dashboard')} className="btn btn-ghost"><X size={17} aria-hidden="true" />Cancel</button>
+            <button onClick={() => { onClose(); navigate('/dashboard'); }} className="btn btn-ghost"><X size={17} aria-hidden="true" />Cancel</button>
             <button onClick={onStart} disabled={totalPlayers === 0} className="btn btn-sun btn-big !border-white">Start game</button>
           </div>
         </footer>

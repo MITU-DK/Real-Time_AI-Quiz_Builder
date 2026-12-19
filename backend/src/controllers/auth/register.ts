@@ -19,8 +19,8 @@ export const register = async (req: Request, res: Response): Promise<void> => {
     res.status(400).json({ error: "Display name must be 100 characters or fewer." });
     return;
   }
-  if (password.length < 8) {
-    res.status(400).json({ error: "Password must be at least 8 characters." });
+  if (password.trim().length < 8) { // spaces at either end do not count, so "        " is not a password
+    res.status(400).json({ error: "Password must be at least 8 characters, not counting spaces at the start or end." });
     return;
   }
   if (Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {

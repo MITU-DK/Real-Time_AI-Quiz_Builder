@@ -68,6 +68,13 @@ export async function enqueueGeneration(data: GenerationJobData): Promise<{ jobI
   throw new Error('Could not reserve a generation slot.');
 }
 
+// The host's current job when it is this same request (a refresh or a double click), so it can be followed for free.
+export async function sameRunningJob(data: GenerationJobData): Promise<string | null> {
+  const existing = await redis.get(lockKey(data.hostId));
+  const job = existing ? await generationQueue().getJob(existing) : undefined;
+  return job && sameRequest(job.data, data) ? existing : null;
+}
+
 // Only the job that took the lock may release it.
 const RELEASE = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
 export const releaseGenerationLock = (hostId: number, jobId: string) => redis.eval(RELEASE, 1, lockKey(hostId), jobId);

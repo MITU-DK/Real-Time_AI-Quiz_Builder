@@ -58,6 +58,8 @@ interface GameState {
   setMyPlayer: (playerId: number, nickname: string) => void;
   setTeams: (teamCount: number) => void;
   movePlayer: (playerId: number, teamIndex: number) => void;
+  removePlayer: (playerId: number) => void;
+  closeLobby: () => void;
   setMode: (mode: GameMode) => void;
   openChest: (box: number) => void;
   stealFrom: (playerId: number) => void;
@@ -134,6 +136,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   // Host controls (the server refuses anyone else and anything after the lobby).
   setTeams: (teamCount) => getSocket().emit('set_teams', { pin: get().pin, teamCount }),
   movePlayer: (playerId, teamIndex) => getSocket().emit('move_player', { pin: get().pin, playerId, teamIndex }),
+  removePlayer: (playerId) => getSocket().emit('remove_player', { pin: get().pin, playerId }),
+  closeLobby: () => getSocket().emit('close_lobby', { pin: get().pin }),
   setMode: (mode) => getSocket().emit('set_mode', { pin: get().pin, mode }),
   openChest: (box) => heistMove((pin, questionIndex, done) => getSocket().timeout(5000).emit('open_chest', { pin, questionIndex, box }, done)),
   stealFrom: (playerId) => heistMove((pin, questionIndex, done) => getSocket().timeout(5000).emit('steal_from', { pin, questionIndex, playerId }, done)),

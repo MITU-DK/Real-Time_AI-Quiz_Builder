@@ -46,6 +46,12 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
       const own = payload.resumeToken ? (await pool.query(
         'SELECT id, nickname FROM participants WHERE session_id = $1 AND resume_token_hash = $2', [session.id, tokenHash])).rows[0] : undefined;
 
+      if (payload.resumeToken && (await pool.query(
+        'SELECT 1 FROM removed_players WHERE session_id = $1 AND resume_token_hash = $2', [session.id, tokenHash])).rowCount) {
+        socket.emit('error', 'The host removed you from this game.');
+        return;
+      }
+
       if (session.status !== 'lobby_waiting') {
         if (own) {
           // The game page takes it from here: it resumes with this credential.
