@@ -22,3 +22,17 @@
 		}
 	}
 }
+
+# Slot Exchange runs in its own Docker project on this machine; its nginx joins this network as "slot-web".
+# The block is kept in sync with deploy/aws/caddy-site.conf of that project.
+slotexchange.duckdns.org {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy https://slot-web:443 {
+		header_up Host {http.request.hostport}
+		transport http {
+			tls_insecure_skip_verify
+		}
+		lb_try_duration 15s # a restart for an update makes a request wait, not fail
+	}
+}
