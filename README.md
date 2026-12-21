@@ -16,7 +16,7 @@ A teacher creates a quiz by hand, from a topic or from their own notes with AI, 
 
 | What | Result |
 |---|---|
-| 1,000 simulated players in one game, one server | 3,000/3,000 answers saved, answer p95 under 20 ms |
+| 1,000 simulated players in one game, one server | 3,000/3,000 answers saved, answer p95 under 30 ms |
 | 30 games at once on two servers, 900 simulated players | 2,700/2,700 answers saved, every game step ran exactly once |
 | One of two servers killed in the middle of a question, 3 runs with 200 players | All 289 disconnected players resumed, no answers lost |
 | Automated tests | 336: 224 backend, 92 frontend, 20 in a real browser |
@@ -116,13 +116,13 @@ Measured on 21 December 2026 on an Intel i7-12700H laptop. The server, PostgreSQ
 |---|---|---|---|---|
 | 500 | Within 5 seconds | 1 | 1,500/1,500 | 10 ms |
 | 500 | All at the same instant | 3 | 1,500/1,500 each | 724 to 755 ms |
-| 1,000 | Within 5 seconds | 3 | 3,000/3,000 each | 14 to 18 ms |
+| 1,000 | Within 5 seconds | 6 | 3,000/3,000 each | 14 to 25 ms |
 | 1,000 | All at the same instant | 2 | 3,000/3,000 each | 1,580 to 1,629 ms |
 | 2,000 | Within 5 seconds | 1 | 5,940/5,940 | 599 ms |
 
 At 2,000 players, 20 could not connect, so this setup's limit is somewhere between 1,000 and 2,000.
 
-The [load test script](./load-tests/) makes every player answer at the same instant. For the "within 5 seconds" rows, a small local change delayed each answer by a random 0 to 5 seconds.
+To repeat this, use the [load test script](./load-tests/). It makes every player answer at the same instant unless you set `ANSWER_SPREAD_MS=5000`, which was used for the "within 5 seconds" rows.
 
 ## Run it locally
 
@@ -182,4 +182,4 @@ The full API reference is at [`/api/docs`](https://quizmat.duckdns.org/api/docs)
 
 ## License
 
-MIT
+[MIT](./LICENSE)

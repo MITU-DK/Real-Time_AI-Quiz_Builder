@@ -17,6 +17,8 @@ TEST_PIN=123456 MAX_USERS=500 RAMP_SECS=30 HOLD_SECS=30 node load-tests/load-tes
 SCENARIO=game HOST_TOKEN=<jwt> QUIZ_ID=1 MAX_USERS=100 node load-tests/load-test.js
 ```
 
+By default every bot answers in the same instant, which is the worst case. `ANSWER_SPREAD_MS=5000` makes each bot answer at a random moment within 5 seconds, like people do. Keep it below the quiz's time limit (`seed.js` uses 10 seconds).
+
 Optional: `TARGET_URL`, `JOIN_TIMEOUT_MS`, `GAME_TIMEOUT_SECS`, `MIN_SUCCESS_RATE` (default 99), `MAX_P95_MS` (default 1500).
 
 No host account yet? `eval "$(TARGET_URL=http://localhost:3001 node load-tests/seed.js)"` registers a throwaway host and a 3-question quiz on a **local or test** server and exports `HOST_TOKEN` and `QUIZ_ID`.
@@ -56,7 +58,7 @@ Local verification on one machine, one server process, disposable PostgreSQL 16 
 | `game`, 25 bots, 3 questions | 25/25 joined, 75/75 answers accepted, 25/25 saw `game_over`, answer p95 81 ms |
 | `lobby`, nonexistent PIN | exit code 1, `join success 0.0% < 99%` |
 
-These are smoke-scale runs that prove the harness measures what it claims. They are not capacity figures: rerun at the size you intend to support before quoting a number.
+These are smoke-scale runs that prove the harness measures what it claims. They are not capacity figures. The larger runs of 21 December 2026, with up to 2,000 players, are in the root README under Load testing.
 
 `results.lobby-baseline.json` is the October 2026 500-user lobby measurement from the previous harness, which did not decrement its connected counter, treated timeouts as successes and used a room broadcast as its receipt. Treat it as a historical lobby-join figure, not a benchmark.
 

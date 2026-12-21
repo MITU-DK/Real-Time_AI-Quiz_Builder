@@ -14,6 +14,10 @@
  *   live/peak   sockets connected right now / the most at once
  *   joined      bots whose own join was acknowledged by a private player_registered event
  *   failed      join errors, connection errors, timeouts and unexpected disconnects
+ * Answer timing (game scenario):
+ *   ANSWER_SPREAD_MS=5000   each bot answers at a random moment within this time, like people do. The default, 0,
+ *                    makes every bot answer in the same instant, which is the worst case. Keep it below the
+ *                    quiz's time limit, or late answers are refused.
  * Chaos / multi-instance options (game scenario):
  *   RECONNECT=1      bots and the host reconnect after a dropped connection and resume their session
  *                    (rejoin_room / join_as_host), so a backend instance can be restarted under load.
@@ -43,6 +47,7 @@ const HOLD_SECS = int('HOLD_SECS', 30);
 const JOIN_TIMEOUT_MS = int('JOIN_TIMEOUT_MS', 15000);
 const MIN_SUCCESS_RATE = parseFloat(env('MIN_SUCCESS_RATE', '99'));
 const MAX_P95_MS = int('MAX_P95_MS', 1500);
+const ANSWER_SPREAD_MS = int('ANSWER_SPREAD_MS', 0);
 const RUN_ID = randomBytes(3).toString('hex'); // bot names never collide across runs against one lobby
 const CHAOS_CMD = env('CHAOS_CMD', '');
 const RECONNECT = env('RECONNECT', '') === '1' || Boolean(CHAOS_CMD);
@@ -75,7 +80,7 @@ function spawnBot(id, pin, { play }) {
     const nickname = `Bot_${RUN_ID}_${id}`;
     const socket = io(`${TARGET}/game`, SOCKET_OPTIONS);
     sockets.push(socket);
-    let settled = false, registered = false, gameOver = false, pinData = null, t0 = 0;
+    let settled = false, registered = false, gameOver = false, resuming = false, pinData = null, t0 = 0;
     const answered = new Set(); // question indexes this bot has an accepted or in-flight answer for
     const settle = outcome => { if (!settled) { settled = true; clearTimeout(timer); resolve(outcome); } };
     const timer = setTimeout(() => { fail('join timeout'); progress(); settle('timeout'); socket.disconnect(); }, JOIN_TIMEOUT_MS);
@@ -105,6 +110,7 @@ function spawnBot(id, pin, { play }) {
     socket.on('connect_error', err => { fail(`connect error: ${err.message}`); progress(); settle('connect_error'); });
     socket.on('disconnect', () => {
       stats.live--;
+      resuming = true;
       if (registered && !gameOver && !socket.__closing) {
         if (CHAOS_CMD) stats.chaosDisconnects++; else stats.unexpectedDisconnects++;
       }
@@ -128,10 +134,16 @@ function spawnBot(id, pin, { play }) {
           stats.answersAccepted++; answerLatencies.push(Date.now() - sentAt);
         });
       };
-      socket.on('question_start', question => answer(question.questionIndex));
+      // While a dropped session is resuming, nothing is sent: the reconciled snapshot below asks for the answer again.
+      const answerInTime = questionIndex => {
+        if (!ANSWER_SPREAD_MS) { answer(questionIndex); return; }
+        setTimeout(() => { if (!resuming) answer(questionIndex); }, Math.random() * ANSWER_SPREAD_MS);
+      };
+      socket.on('question_start', question => answerInTime(question.questionIndex));
       // After a reconnect the question_start may have been missed: answer from the resumed snapshot.
       socket.on('reconciled', snapshot => {
-        if (snapshot.phase === 'question' && snapshot.question && snapshot.myAnswer === null) answer(snapshot.question.questionIndex);
+        resuming = false;
+        if (snapshot.phase === 'question' && snapshot.question && snapshot.myAnswer === null) answerInTime(snapshot.question.questionIndex);
       });
       socket.on('game_over', data => {
         if (gameOver) return;
@@ -254,7 +266,7 @@ async function main() {
   const successRate = stats.attempted ? (stats.joined / stats.attempted) * 100 : 0;
   const result = {
     timestamp: new Date().toISOString(), scenario: SCENARIO, run: RUN_ID,
-    config: { target: TARGET, maxUsers: MAX_USERS, rampSecs: RAMP_SECS, holdSecs: HOLD_SECS },
+    config: { target: TARGET, maxUsers: MAX_USERS, rampSecs: RAMP_SECS, holdSecs: HOLD_SECS, answerSpreadMs: ANSWER_SPREAD_MS },
     stats: { ...stats, successRate: Number(successRate.toFixed(2)), durationSecs: Number(((Date.now() - startedAt) / 1000).toFixed(1)) },
     failures,
     latency: {
