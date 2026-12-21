@@ -5,11 +5,10 @@ import { useNavigate } from 'react-router-dom';
 import TeamStandings from '../shared/TeamStandings';
 import PractiseMistakes from './PractiseMistakes';
 import Confetti from '../shared/Confetti';
-import type { LeaderboardEntry, PracticeSource, TeamStanding } from '../../types';
+import type { PracticeSource, TeamStanding } from '../../types';
 
 interface GameOverViewProps {
-  finalLeaderboard: LeaderboardEntry[];
-  myPlayerId: number | null;
+  myRank: number | null;
   myNickname: string;
   myScore: number;
   teams: TeamStanding[];
@@ -17,9 +16,8 @@ interface GameOverViewProps {
   practiceSource: PracticeSource | null;
 }
 
-const GameOverView = ({ finalLeaderboard, myPlayerId, myNickname, myScore, teams, myTeamIndex, practiceSource }: GameOverViewProps) => {
+const GameOverView = ({ myRank, myNickname, myScore, teams, myTeamIndex, practiceSource }: GameOverViewProps) => {
   const navigate = useNavigate();
-  const myRank = finalLeaderboard.findIndex((e) => e.playerId === myPlayerId) + 1;
 
   return (
     <div className="live on-ink relative flex flex-col items-center justify-center overflow-hidden px-5 py-10 text-center">

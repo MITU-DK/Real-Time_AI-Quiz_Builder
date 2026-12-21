@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test, after } = require('node:test');
-const { skip, setupGame } = require('./gameHarness.cjs');
+const { skip, setupGame, fakeNamespace } = require('./gameHarness.cjs');
 
 after(() => { try { require('../src/config/redis').redis.disconnect(); } catch { /* not loaded */ } });
 
@@ -68,7 +68,7 @@ test('a team whose members have all left the room keeps its standing when someon
   const { redis } = require('../src/config/redis');
   const { presenceKey } = require('../src/services/presence');
   await redis.del(presenceKey('123456'));                       // nobody is connected: Ann and Bo (all of Team 1) are gone
-  await endQuestion({ to: () => ({ emit() {} }) }, '123456', 1, 0);
+  await endQuestion(fakeNamespace(() => ({ emit() {} })), '123456', 1, 0);
 
   const host = makeSocket({});
   await restoreGame(host, 1, '123456');

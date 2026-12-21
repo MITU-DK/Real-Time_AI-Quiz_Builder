@@ -49,12 +49,16 @@ export interface TeamStanding {
 
 export interface TeamAssignment { playerId: number; teamIndex: number }
 
+// This player's place among all players. Sent only to players, whose `leaderboard` holds just the top five and their own row.
+export interface OwnPlace { rank: number | null; players: number }
+
 export interface QuestionEndPayload {
   questionIndex: number;
   correctOptionIndex: number | null;
   correctAnswer: AnswerKey;
   explanation: string | null;
   leaderboard: LeaderboardEntry[];
+  you?: OwnPlace;
   teams: TeamStanding[];
   heist: { tDeadline: number; chests: number } | null; // null in a classic game, or when nobody was right
 }
@@ -73,7 +77,14 @@ export interface HeistChest {
 export interface HeistReceipt { status: 'open' | 'closed' | 'refused' | 'empty'; chest?: HeistChest; targets?: HeistTarget[] }
 export interface HeistMove { playerId: number; victimId: number | null; amount: number }
 export interface HeistMovePayload { nickname: string; victim: string | null; amount: number; finished: number; chests: number }
-export interface HeistEndPayload { questionIndex: number; leaderboard: LeaderboardEntry[]; teams: TeamStanding[]; moves: HeistMove[] }
+export interface HeistEndPayload {
+  questionIndex: number;
+  leaderboard: LeaderboardEntry[];
+  you?: OwnPlace;
+  teams: TeamStanding[];
+  moves: HeistMove[];
+  people?: { playerId: number; nickname: string }[]; // the names of the others in this player's moves
+}
 // What a screen knows about the heist in progress. `mine` is null for the host and for players without a chest.
 export interface HeistState {
   chests: number;
@@ -86,6 +97,7 @@ export interface HeistState {
 
 export interface GameOverPayload {
   finalLeaderboard: LeaderboardEntry[];
+  you?: OwnPlace;
   teams: TeamStanding[];
 }
 
@@ -111,6 +123,7 @@ export interface ReconciliationPayload {
   correctAnswer: AnswerKey;
   explanation: string | null;
   leaderboard: LeaderboardEntry[];
+  you?: OwnPlace;
   teamCount: number;
   assignments: TeamAssignment[];
   teams: TeamStanding[];

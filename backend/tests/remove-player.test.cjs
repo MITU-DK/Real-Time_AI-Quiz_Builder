@@ -42,7 +42,7 @@ test('the host removes a player from the lobby: they are told, they leave the ro
   assert.deepEqual(await names(), ['Asha', 'Cara']);
   assert.ok(emitted.some(e => e.room === rude.socket.id && e.event === 'removed_from_game'), 'the removed player hears it');
   const left = emitted.find(e => e.event === 'player_left');
-  assert.deepEqual([left.room, left.payload.playerId, left.payload.totalPlayers], [pin, rude.id, 2]);
+  assert.deepEqual([left.room, left.payload.playerId, left.payload.totalPlayers], [pin + ':host', rude.id, 2]);
   assert.equal((await join('Rude again', 'b')).payload, 'The host removed you from this game.');
   assert.equal((await join('Dev', 'd')).event, 'player_registered', 'others can still join');
 

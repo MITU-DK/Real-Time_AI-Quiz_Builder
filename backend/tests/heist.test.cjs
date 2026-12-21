@@ -108,7 +108,7 @@ test('the heist ends early once every chest is finished, and the leaderboard inc
   await Promise.all([runDueTransitions(g.namespace, { instanceId: 'a' }), runDueTransitions(g.namespace, { instanceId: 'b' })]);
   const [end, ...more] = g.eventsOf('heist_end');
   assert.equal(more.length, 0);
-  assert.equal(end.room, PIN);
+  assert.equal(end.room, PIN + ':host', 'the full standings are only for the host screens');
   assert.deepEqual(end.payload.leaderboard.map(e => [e.nickname, e.score]), [['Ann', 1500], ['Bob', 750], ['Cy', 0]]);
   assert.deepEqual(end.payload.moves, [{ playerId: g.players.Ann.id, victimId: g.players.Bob.id, amount: 500 },
     { playerId: g.players.Bob.id, victimId: null, amount: 250 }]);

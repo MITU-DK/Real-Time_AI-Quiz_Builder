@@ -65,7 +65,7 @@ test('turning teams on deals everyone out evenly and tells the room', { skip }, 
   assert.deepEqual(sizes, { 0: 3, 1: 2 });
   assert.equal((await db.query('SELECT team_count FROM game_sessions')).rows[0].team_count, 2);
   const update = eventsOf('teams_updated').at(-1);
-  assert.equal(update.room, '123456');
+  assert.equal(update.room, '123456:host', 'the full split is only for the host screens');
   assert.equal(update.payload.teamCount, 2);
   assert.deepEqual(update.payload.assignments.map(a => a.playerId).sort(), ids);
 });

@@ -25,7 +25,7 @@ export const usePlayerGame = () => {
   const myNickname = useGameStore((s) => s.myNickname);
   const myPlayerId = useGameStore((s) => s.myPlayerId);
   const leaderboard = useGameStore((s) => s.leaderboard);
-  const finalLeaderboard = useGameStore((s) => s.finalLeaderboard);
+  const myPlace = useGameStore((s) => s.myPlace);
   const mode = useGameStore((s) => s.mode);
   const heist = useGameStore((s) => s.heist);
   const haul = useGameStore((s) => s.haul);
@@ -137,7 +137,7 @@ export const usePlayerGame = () => {
     myNickname,
     myPlayerId,
     leaderboard,
-    finalLeaderboard,
+    myPlace,
     submitAnswer,
     mode, heist, haul, openChest, stealFrom,
     timeRemaining,

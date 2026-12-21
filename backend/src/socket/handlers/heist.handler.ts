@@ -1,11 +1,12 @@
 import { logger } from '../../services/logger';
+import { announce } from '../../services/audience';
 import { closeHeist, heistProgress, hurryHeist, openChest, setMode, stealFrom } from '../../services/heist';
 import { hostRoom } from '../../services/presence';
 import { GameNamespace, GameSocket, HeistReceipt } from '../../types';
 
 export async function endHeist(namespace: GameNamespace, pin: string, sessionId: number, nextIndex: number) {
   const result = await closeHeist(sessionId, nextIndex);
-  if (result) namespace.to(pin).emit('heist_end', { questionIndex: nextIndex - 1, ...result });
+  if (result) announce(namespace, pin, 'heist_end', { questionIndex: nextIndex - 1, ...result });
 }
 
 export function handleHeist(namespace: GameNamespace, socket: GameSocket) {

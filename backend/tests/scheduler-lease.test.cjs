@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { fakeNamespace } = require('./gameHarness.cjs');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -33,7 +34,7 @@ async function setup(t) {
   t.after(() => redis.disconnect());
 
   const events = [];
-  const namespaceFor = instance => ({ to: pin => ({ emit: event => events.push({ instance, pin, event }) }) });
+  const namespaceFor = instance => fakeNamespace(pin => ({ emit: event => events.push({ instance, pin, event }) }));
   let pinCounter = 100000;
   const addSessions = async (count, { phase, ...extra }) => {
     const pins = [];

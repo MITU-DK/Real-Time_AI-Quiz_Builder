@@ -1,5 +1,6 @@
 import pool from '../db/pool';
 import { GameNamespace } from '../types';
+import { announce } from './audience';
 import { loadFinalStandings } from './standings';
 import { endQuestion } from '../socket/handlers/endQuestion';
 import { endHeist } from '../socket/handlers/heist.handler';
@@ -66,7 +67,7 @@ export async function runDueTransitions(namespace: GameNamespace, options: Sched
       } else if (phase === 'final') {
         const final = await loadFinalStandings(id);
         // Delivery is replayable after a crash. Clients replace their final standings.
-        namespace.to(pin).emit('game_over', final);
+        announce(namespace, pin, 'game_over', final);
         await cleanupGame(pin, final.finalLeaderboard.map(row => row.playerId));
         await pool.query("UPDATE game_sessions SET due_at = NULL WHERE id = $1 AND phase = 'final'", [id]);
       } else {

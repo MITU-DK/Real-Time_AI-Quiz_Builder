@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test, after } = require('node:test');
-const { skip, setupGame } = require('./gameHarness.cjs');
+const { skip, setupGame, fakeNamespace } = require('./gameHarness.cjs');
 
 after(() => { try { require('../src/config/redis').redis.disconnect(); } catch { /* not loaded */ } });
 
@@ -47,7 +47,7 @@ test('the explanation never reaches a player before the round closes', { skip },
 
   // The question payload the server broadcasts when a question opens is built from these columns only.
   const emitted = [];
-  const namespace = { to: () => ({ emit: (event, payload) => emitted.push({ event, payload }) }) };
+  const namespace = fakeNamespace(() => ({ emit: (event, payload) => emitted.push({ event, payload }) }));
   await db.query("UPDATE game_sessions SET phase = 'countdown', current_question_index = 0, due_at = now()");
   await require('../src/socket/handlers/advanceToQuestion').advanceToQuestion(namespace, '123456', 1, 0);
   assert.equal(emitted.length, 1, 'question_start was emitted');

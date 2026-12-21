@@ -9,6 +9,9 @@ const skip = !process.env.QUIZ_TEST_DATABASE_URL;
 // Answering a question may look in Redis who is away. An open connection would keep the test process alive.
 require('node:test').after(() => require('../src/config/redis').redis.disconnect());
 
+// The parts of a Socket.IO namespace the handlers use, with nobody connected. `to(room)` returns what records the emits.
+const fakeNamespace = to => ({ to, local: { to }, adapter: { rooms: new Map() }, sockets: new Map(), serverSideEmit() {} });
+
 async function setupGame(t, { questions = 3, status = 'lobby_waiting', phase = null } = {}) {
   const { Pool } = require('pg');
   const schema = 'quiz_test_' + randomUUID().replaceAll('-', '');
@@ -36,10 +39,10 @@ async function setupGame(t, { questions = 3, status = 'lobby_waiting', phase = n
 
   // A namespace that records every emit as { room, event, payload }.
   const emitted = [];
-  const namespace = { to: room => ({
+  const namespace = fakeNamespace(room => ({
     emit: (event, payload) => emitted.push({ room, event, payload }),
     disconnectSockets: () => emitted.push({ room, event: 'disconnect' }),
-  }) };
+  }));
   const eventsOf = name => emitted.filter(e => e.event === name);
 
   // A fake socket: handlers register with .on(); tests fire them with .fire(event, payload, ack).
@@ -63,4 +66,4 @@ async function setupGame(t, { questions = 3, status = 'lobby_waiting', phase = n
   return { db, pool, namespace, emitted, eventsOf, hostSocket, playerSocket, makeSocket, addPlayer };
 }
 
-module.exports = { skip, setupGame };
+module.exports = { skip, setupGame, fakeNamespace };

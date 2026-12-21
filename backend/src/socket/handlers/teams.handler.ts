@@ -1,11 +1,12 @@
 import { logger } from '../../services/logger';
 import pool from '../../db/pool';
+import { announce } from '../../services/audience';
 import { loadAssignments, movePlayer, setTeamCount } from '../../services/teams';
 import { GameNamespace, GameSocket } from '../../types';
 
-// Tells everyone in the room how the lobby is split. Players pick out their own entry by playerId.
+// Tells the host screens how the lobby is split, and each player which team they are in.
 export async function broadcastTeams(namespace: GameNamespace, pin: string, sessionId: number) {
-  namespace.to(pin).emit('teams_updated', await loadAssignments(sessionId));
+  announce(namespace, pin, 'teams_updated', await loadAssignments(sessionId));
 }
 
 // Host-only lobby controls: set_teams (off, or 2–4 teams, dealt out evenly) and move_player.

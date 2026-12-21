@@ -5,8 +5,8 @@ import { randomBytes, createHash } from 'node:crypto';
 import { Namespace, Socket } from 'socket.io';
 import { cleanName } from '../../schemas/text';
 import { enterRoom, hostRoom } from '../../services/presence';
-import { assignNewPlayer } from '../../services/teams';
-import { broadcastTeams } from './teams.handler';
+import { assignNewPlayer, loadAssignments } from '../../services/teams';
+import { shareRun } from '../../services/shareRun';
 import { verifyHostToken } from '../../controllers/auth/utils';
 import pool from '../../db/pool';
 import { ServerToClientEvents, ClientToServerEvents, SocketData, JoinRoomPayload, } from '../../types';
@@ -98,12 +98,17 @@ export const handleConnection = (namespace: GameNamespace, socket: GameSocket) =
       }
       socket.emit('player_registered', { playerId, nickname, pin, resumeToken });
 
-      // With teams on, a new player takes the smallest team; everyone (including a resumed player) hears the split.
+      // With teams on, a new player takes the smallest team. That moves nobody else, so only they and the host hear it.
       // The team count is read after the insert: if the host turns teams on later, their deal includes this player.
       const teams = await pool.query('SELECT team_count FROM game_sessions WHERE id = $1', [session.id]);
       if (teams.rows[0]?.team_count > 0) {
         if (participantResult.rows[0].inserted) await assignNewPlayer(session.id, playerId);
-        await broadcastTeams(namespace, pin, session.id);
+        const mine = await pool.query('SELECT team_index FROM participants WHERE id = $1 AND team_index IS NOT NULL', [playerId]);
+        socket.emit('teams_updated', { teamCount: teams.rows[0].team_count,
+          assignments: mine.rows.map(row => ({ playerId, teamIndex: row.team_index })) });
+        await shareRun(`teams:${session.id}`, async () => {
+          namespace.to(hostRoom(pin)).emit('teams_updated', await loadAssignments(session.id));
+        });
       }
 
       logger.info('player_joined', { sessionId: session.id, participantId: playerId });

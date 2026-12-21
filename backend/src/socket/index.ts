@@ -1,5 +1,6 @@
 import { logger } from '../services/logger';
 import { allowedOrigin } from '../config/origins';
+import { listenForAnnouncements } from '../services/audience';
 import { validateEvents } from './validateEvent';
 import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer } from 'socket.io';
@@ -40,6 +41,8 @@ export const initSocket = (httpServer: HttpServer): SocketIOServer => {
 
   // Create the dedicated /game namespace — isolates gameplay events from any future admin or monitoring namespaces.
   const gameNamespace = io.of('/game');
+
+  listenForAnnouncements(gameNamespace);
 
   gameNamespace.on('connection', (socket) => {
 

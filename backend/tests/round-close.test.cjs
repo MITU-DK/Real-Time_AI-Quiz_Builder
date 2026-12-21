@@ -45,7 +45,7 @@ test('round close settles accepted answers once and publishes final ranks atomic
     on: (_, handler) => { submit = handler; }, emit: t.mock.fn(),
   };
   const room = { emit: t.mock.fn() };
-  const namespace = { to: () => room };
+  const namespace = require('./gameHarness.cjs').fakeNamespace(() => room);
   handleSubmitAnswer(namespace, socket);
   const answer = { pin: '123456', questionIndex: 0, selectedOptionIndex: 0 };
   // Force a rank-write failure and verify the close claim also rolls back.

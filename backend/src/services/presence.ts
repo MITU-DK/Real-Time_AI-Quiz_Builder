@@ -24,7 +24,8 @@ export async function enterRoom(namespace: GameNamespace, socket: GameSocket,
     return;
   }
   await socket.join(pin);
-  if (added || renamed) namespace.to(pin).emit('player_joined', {
+  // Only the host screens list the players. Telling every player about every other one made a full lobby send N x N messages.
+  if (added || renamed) namespace.to(hostRoom(pin)).emit('player_joined', {
     playerId, nickname, totalPlayers: await redis.hlen(presenceKey(pin)),
   });
 }
@@ -40,7 +41,7 @@ export async function leaveRoom(namespace: GameNamespace, socket: GameSocket) {
     redis.call('EXPIRE', KEYS[2], ARGV[4])
     return redis.call('HLEN', KEYS[1])
   `, 2, presenceKey(pin), leftKey(pin), playerId, socket.id, Date.now(), PRESENCE_TTL_SECONDS));
-  if (count >= 0) namespace.to(pin).emit('player_left', {
+  if (count >= 0) namespace.to(hostRoom(pin)).emit('player_left', {
     playerId, nickname: socket.data.nickname ?? '', totalPlayers: count,
   });
 }

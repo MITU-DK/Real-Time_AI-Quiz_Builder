@@ -12,14 +12,14 @@ export interface JoinRoomPayload {
   nickname: string;
 }
 
-// Server → room: a new player has appeared in the lobby
+// Server → host screens: a new player has appeared in the lobby
 export interface PlayerJoinedPayload {
   playerId: number;
   nickname: string;
   totalPlayers: number;
 }
 
-// Server → room: a player has left (disconnect/timeout)
+// Server → host screens: a player has left (disconnect, timeout or removed)
 export interface PlayerLeftPayload {
   playerId: number;
   nickname: string;
@@ -58,6 +58,9 @@ export interface LeaderboardEntry {
   bonus?: number;      // question_end only: this question's streak bonus (already inside score)
   teamIndex?: number | null;
 }
+// Only in what a player receives: their place among all players. Their `leaderboard` then holds just the top five and their own row.
+export interface OwnPlace { rank: number | null; players: number }
+
 export interface SyncTimeResponsePayload {
   t0: number; // echoed back so the client can compute round-trip time
   t1: number; // server timestamp at ingestion (ms)
@@ -80,6 +83,7 @@ export interface ReconciliationPayload {
   correctAnswer: (number | string)[] | null;
   explanation: string | null;       // once the round has closed
   leaderboard: LeaderboardEntry[];
+  you?: OwnPlace;
   mode: GameMode;
   heist: { tDeadline: number; chests: number; finished: number; mine: HeistChest | null; targets: HeistTarget[] } | null;
   teamCount: number;
@@ -117,6 +121,7 @@ export interface QuestionEndPayload {
   correctAnswer: (number | string)[] | null;
   explanation: string | null;      // why the answer is right; null when the host wrote none
   leaderboard: LeaderboardEntry[]; // sorted highest score first
+  you?: OwnPlace;
   teams: TeamStanding[];           // empty when the game has no teams
   heist: { tDeadline: number; chests: number } | null; // chests to open before the leaderboard; null in a classic game
 }
@@ -144,8 +149,20 @@ export interface HeistMove { playerId: number; victimId: number | null; amount: 
 // Server → all clients: the entire game is over
 export interface GameOverPayload {
   finalLeaderboard: LeaderboardEntry[];
+  you?: OwnPlace;
   teams: TeamStanding[];
 }
+
+export interface HeistEndPayload {
+  questionIndex: number;
+  leaderboard: LeaderboardEntry[];
+  you?: OwnPlace;
+  teams: TeamStanding[];
+  moves: HeistMove[];                                  // a player receives only the ones they were part of
+  people?: { playerId: number; nickname: string }[];   // and the names of the others in those
+}
+// The host screens receive every assignment, a player only their own.
+export interface TeamsPayload { teamCount: number; assignments: { playerId: number; teamIndex: number }[] }
 
 // ─── Socket.IO Event Maps
 // These are the typed contracts passed to the Socket.IO Server constructor.
@@ -189,10 +206,10 @@ export interface ServerToClientEvents {
   question_start: (data: QuestionStartPayload) => void;
   question_end: (data: QuestionEndPayload) => void;
   game_over: (data: GameOverPayload) => void;
-  teams_updated: (data: { teamCount: number; assignments: { playerId: number; teamIndex: number }[] }) => void;
+  teams_updated: (data: TeamsPayload) => void;
   mode_updated: (data: { mode: GameMode }) => void;
   heist_move: (data: { nickname: string; victim: string | null; amount: number; finished: number; chests: number }) => void; // host room only
-  heist_end: (data: { questionIndex: number; leaderboard: LeaderboardEntry[]; teams: TeamStanding[]; moves: HeistMove[] }) => void;
+  heist_end: (data: HeistEndPayload) => void;
   reaction: (data: { emoji: string; nickname: string }) => void; // host room only
 }
 

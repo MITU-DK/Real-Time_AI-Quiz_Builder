@@ -2,7 +2,7 @@
 
 import { create } from 'zustand';
 import { answerPayload } from '../services/answers';
-import type { AnswerKey, AnswerReceipt, GamePhase, Player, PlayerAnswer, GameMode, HeistReceipt, HeistState, LeaderboardEntry, QuestionStartPayload, TeamStanding } from '../types';
+import type { AnswerKey, AnswerReceipt, GamePhase, Player, PlayerAnswer, GameMode, HeistReceipt, HeistState, LeaderboardEntry, OwnPlace, QuestionStartPayload, TeamStanding } from '../types';
 import { getSocket } from '../services/socket';
 
 interface GameState {
@@ -44,6 +44,7 @@ interface GameState {
   explanation: string | null;
   leaderboard: LeaderboardEntry[];
   finalLeaderboard: LeaderboardEntry[];
+  myPlace: OwnPlace | null; // this player's place among all players; null on the host screens
 
   //Player identity (for player view)
   myPlayerId: number | null;
@@ -94,6 +95,7 @@ const initialState = {
   explanation: null as string | null,
   leaderboard: [] as LeaderboardEntry[],
   finalLeaderboard: [] as LeaderboardEntry[],
+  myPlace: null as OwnPlace | null,
   myPlayerId: null as number | null,
   myNickname: '',
   myScore: 0,

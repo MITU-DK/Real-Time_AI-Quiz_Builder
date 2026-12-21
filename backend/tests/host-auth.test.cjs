@@ -100,10 +100,11 @@ test('only the joining player receives the credential used for session recovery'
 
 test('answers require matching socket membership and live session identity', async (t) => {
   const { handlers, socket, room, query } = lobby(t);
-  require('../src/socket/handlers/submitAnswer').handleSubmitAnswer({ to: () => room }, socket);
+  require('../src/socket/handlers/submitAnswer').handleSubmitAnswer(require('./gameHarness.cjs').fakeNamespace(() => room), socket);
   socket.data.playerSession = { sessionId: 1, pin, playerId: 5 };
   await handlers.submit_answer({ pin: '654321', questionIndex: 0, selectedOptionIndex: 0 });
   assert.equal(query.mock.callCount(), 0);
   await handlers.submit_answer({ pin, questionIndex: 0, selectedOptionIndex: 0 });
-  assert.deepEqual(query.mock.calls[0].arguments[1], [1, 5, 0, '0', 0]);
+  // session, question, then one entry per answer in the write: player, answer, choice
+  assert.deepEqual(query.mock.calls[0].arguments[1].slice(0, 5), [1, 0, [5], ['0'], [0]]);
 });

@@ -2,7 +2,7 @@ import { logger } from '../../services/logger';
 import { redis } from '../../config/redis';
 import { inTransaction } from '../../db/inTransaction';
 import pool from '../../db/pool';
-import { leftKey, presenceKey } from '../../services/presence';
+import { hostRoom, leftKey, presenceKey } from '../../services/presence';
 import { GameNamespace, GameSocket } from '../../types';
 import { broadcastTeams } from './teams.handler';
 import { endQuestion } from './endQuestion';
@@ -68,7 +68,7 @@ export function handleRemovePlayer(namespace: GameNamespace, socket: GameSocket)
         namespace.to(socketId).emit('removed_from_game', { pin });
         namespace.to(socketId).disconnectSockets(true);
       }
-      namespace.to(pin).emit('player_left', { playerId, nickname: removed.nickname, totalPlayers: await redis.hlen(presenceKey(pin)) });
+      namespace.to(hostRoom(pin)).emit('player_left', { playerId, nickname: removed.nickname, totalPlayers: await redis.hlen(presenceKey(pin)) });
       if (removed.teamCount > 0) await broadcastTeams(namespace, pin, removed.sessionId);
       if (removed.phase === 'question') await closeIfNobodyIsMissing(namespace, pin, removed.sessionId, removed.index);
       logger.info('player_removed', { sessionId: removed.sessionId, participantId: playerId });

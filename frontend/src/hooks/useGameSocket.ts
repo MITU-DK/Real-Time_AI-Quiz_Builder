@@ -101,6 +101,7 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
         heist: data.heist && { chests: data.heist.chests, finished: 0, mine: (myEntry?.streak ?? 0) > 0 ? CLOSED_CHEST : null, targets: [], note: '', feed: [] },
         tDeadline: data.heist?.tDeadline ?? useGameStore.getState().tDeadline,
         leaderboard: data.leaderboard,
+        myPlace: data.you ?? null,
         teams: data.teams,
         myScore: myEntry?.score ?? useGameStore.getState().myScore,
       });
@@ -126,8 +127,8 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
       const { myPlayerId, myScore } = useGameStore.getState();
       useGameStore.setState({
         phase: 'leaderboard', pending: false, error: '', heist: null,
-        haul: haulLines(data.moves, data.leaderboard, myPlayerId),
-        leaderboard: data.leaderboard, teams: data.teams,
+        haul: haulLines(data.moves, data.people ?? [], myPlayerId),
+        leaderboard: data.leaderboard, myPlace: data.you ?? null, teams: data.teams,
         myScore: data.leaderboard.find(entry => entry.playerId === myPlayerId)?.score ?? myScore,
       });
     });
@@ -137,6 +138,7 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
       useGameStore.setState({
         phase: 'game_over',
         finalLeaderboard: data.finalLeaderboard,
+        myPlace: data.you ?? null,
         teams: data.teams,
         myScore: data.finalLeaderboard.find(entry => entry.playerId === useGameStore.getState().myPlayerId)?.score ?? 0,
       });
@@ -162,7 +164,7 @@ export const useGameSocket = (pin: string | undefined, token?: string | null) =>
         mode: data.mode, haul: [], heist: data.heist && { ...data.heist, note: '', feed: [] },
         myAnswer: data.myAnswer, isLocked: data.myAnswer !== null, myScore: data.myScore,
         answerCount: data.answerCount, correctOptionIndex: data.correctOptionIndex, correctAnswer: data.correctAnswer, myCorrect: data.myCorrect ?? false, explanation: data.explanation ?? null,
-        leaderboard: data.leaderboard, finalLeaderboard: data.phase === 'game_over' ? data.leaderboard : [],
+        leaderboard: data.leaderboard, myPlace: data.you ?? null, finalLeaderboard: data.phase === 'game_over' ? data.leaderboard : [],
         teamCount: data.teamCount, teams: data.teams,
         assignments: Object.fromEntries(data.assignments.map(a => [a.playerId, a.teamIndex])),
       });

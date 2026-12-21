@@ -22,6 +22,9 @@ const pool = new Pool({                             //creating pooling object
   idleTimeoutMillis: 30000,
   // If acquiring a connection takes longer than 2s, throw error, dont hang there for ages.
   connectionTimeoutMillis: 2000,
+  // Every query here is short. PostgreSQL's JIT compiler starts from the estimated cost, and once a few games were stored
+  // it spent up to 2.6 s compiling the 2 ms query behind the game page. With a full class that used up every connection.
+  options: '-c jit=off',
 });
 
 // Connection Verification Hook

@@ -1,5 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { fakeNamespace } = require('./gameHarness.cjs');
 
 test('log lines are structured JSON and omit participant data and driver row values', t => {
   const { logger } = require('../src/services/logger');
@@ -34,7 +35,7 @@ test('a session that keeps failing is counted, retried and reported as stalled w
   t.mock.method(pool, 'query', async () => ({ rows: [{ id: 9, pin: '654321', phase: 'question', current_question_index: 1, late_ms: 12 }] }));
   t.mock.method(pool, 'connect', async () => { throw new Error('connection refused'); });
 
-  for (let i = 0; i < 60; i++) await runDueTransitions({ to: () => ({ emit() {} }) });
+  for (let i = 0; i < 60; i++) await runDueTransitions(fakeNamespace(() => ({ emit() {} })));
 
   const { counters, gauges } = snapshot();
   assert.equal(counters['scheduler.transition_failures'], 60);
@@ -59,7 +60,7 @@ test('a successful transition records lateness and duration', async t => {
     return calls === 1 ? { rows: [{ id: 4, pin: '111111', phase: 'countdown', current_question_index: 0, late_ms: 40 }] } :
       { rows: [{ question_text: 'Q', options: [], players: 0, due_at: new Date() }] };          // the question that starts
   });
-  await runDueTransitions({ to: () => ({ emit() {} }) });
+  await runDueTransitions(fakeNamespace(() => ({ emit() {} })));
   const { counters, timings } = snapshot();
   assert.equal(counters['scheduler.transitions.countdown'], 1);
   assert.equal(timings['scheduler.lateness_ms'].maxMs, 40);

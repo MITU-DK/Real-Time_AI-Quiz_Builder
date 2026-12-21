@@ -16,10 +16,11 @@ A teacher creates a quiz by hand, from a topic or from their own notes with AI, 
 
 | What | Result |
 |---|---|
-| 1,000 simulated players in one game, one server | 3,000/3,000 answers saved, answer p95 under 30 ms |
+| 2,000 simulated players in one game, one server | 6,000/6,000 answers saved, answer p95 under 20 ms |
+| Data sent to 1,000 players in a three-question game, before and after the fix below | About 400 MB, now under 4 MB |
 | 30 games at once on two servers, 900 simulated players | 2,700/2,700 answers saved, every game step ran exactly once |
-| One of two servers killed in the middle of a question, 3 runs with 200 players | All 289 disconnected players resumed, no answers lost |
-| Automated tests | 336: 224 backend, 92 frontend, 20 in a real browser |
+| One of two servers killed in the middle of a question, 3 runs with 200 players | All 212 disconnected players resumed, no answers lost |
+| Automated tests | 345: 233 backend, 92 frontend, 20 in a real browser |
 
 The load tests ran on a laptop with the server, PostgreSQL and Redis limited to 2 CPU cores, so they do not include internet delay. The method and the limits are under [Load testing](#load-testing).
 
@@ -82,6 +83,13 @@ One round works like this:
 
 ## Engineering problems
 
+**A full class in one game.** Before this was fixed, only 438 to 897 of 1,000 simulated players got into a game, measured over six runs. There were four causes:
+
+- *Everyone was sent everything.* Each player received every other player's name and score, so the traffic grew with the square of the class. Now the host screen gets the full list, and a player gets the top five and their own place.
+- *One disk write per answer.* Answers that arrive during a write now go into the database together in the next one. The time an answer waits is not counted against the player's score.
+- *One count per answer.* The check for "has everyone answered?" is now shared by all the answers that arrive while it runs.
+- *A 2 ms query that took up to 2.6 s.* Once a few games were stored, PostgreSQL's JIT compiler started compiling the query behind the game page for every player. It is now off for the app's connections.
+
 **Answers arriving while a round closes.** Each answer takes a shared lock on the game row and closing the round takes an exclusive one. Players can therefore answer in parallel, and the final ranking still includes every accepted answer. A unique key stops the same player from answering twice.
 
 **Two servers and one game.** Every server runs the scheduler. A game that is due is claimed with `FOR UPDATE SKIP LOCKED` and a 5-second lease, so two servers do not work on it together. If a server dies, its lease expires. Each step is also a conditional update, so a late server cannot apply it twice.
@@ -110,17 +118,18 @@ The live site runs on one server. PostgreSQL and Redis are still single points o
 
 ## Load testing
 
-Measured on 21 December 2026 on an Intel i7-12700H laptop. The server, PostgreSQL 16 and Redis 7 shared 2 CPU cores, and the simulated players ran on the other cores. Players used the real Socket.IO protocol and each game had three questions. After every game, the final scores each player saw matched the scores in the database.
+Measured on 21 December 2026 on an Intel i7-12700H laptop. The server, PostgreSQL 16 and Redis 7 shared 2 CPU cores, and the simulated players ran on the other cores. Players used the real Socket.IO protocol and the same steps as the app: join, open the game page on a new connection, and answer three questions. After every game, the scores and the rank each player saw matched the database.
 
 | Players in one game | How they answered | Runs | Answers saved | Answer p95 |
 |---|---|---|---|---|
-| 500 | Within 5 seconds | 1 | 1,500/1,500 | 10 ms |
-| 500 | All at the same instant | 3 | 1,500/1,500 each | 724 to 755 ms |
-| 1,000 | Within 5 seconds | 6 | 3,000/3,000 each | 14 to 25 ms |
-| 1,000 | All at the same instant | 2 | 3,000/3,000 each | 1,580 to 1,629 ms |
-| 2,000 | Within 5 seconds | 1 | 5,940/5,940 | 599 ms |
+| 1,000 | Within 5 seconds | 4 | 3,000/3,000 each | 10 to 15 ms |
+| 1,000 | All at the same instant | 4 | 3,000/3,000 each | 181 to 369 ms |
+| 1,500 | Within 5 seconds | 2 | 4,500/4,500 each | 10 ms |
+| 1,500 | All at the same instant | 1 | 4,500/4,500 | 241 ms |
+| 2,000 | Within 5 seconds | 2 | 6,000/6,000 each | 11 ms |
+| 2,000 | All at the same instant | 1 | 6,000/6,000 | 368 ms |
 
-At 2,000 players, 20 could not connect, so this setup's limit is somewhere between 1,000 and 2,000.
+Every player got into the game in every run. More than 2,000 players in one game was not tested.
 
 To repeat this, use the [load test script](./load-tests/). It makes every player answer at the same instant unless you set `ANSWER_SPREAD_MS=5000`, which was used for the "within 5 seconds" rows.
 

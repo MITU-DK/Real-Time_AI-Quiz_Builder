@@ -13,6 +13,7 @@
  *   connected   sockets that ever connected (cumulative)
  *   live/peak   sockets connected right now / the most at once
  *   joined      bots whose own join was acknowledged by a private player_registered event
+ *   inGame      game scenario: joined bots that, like the app, then opened a new connection and got the game's state
  *   failed      join errors, connection errors, timeouts and unexpected disconnects
  * Answer timing (game scenario):
  *   ANSWER_SPREAD_MS=5000   each bot answers at a random moment within this time, like people do. The default, 0,
@@ -57,10 +58,12 @@ const BATCH_SIZE = Math.max(1, Math.ceil(MAX_USERS / RAMP_SECS));
 
 const stats = { attempted: 0, connected: 0, live: 0, peak: 0, joined: 0, failed: 0, unexpectedDisconnects: 0,
   answersSent: 0, answersAccepted: 0, answersRejected: 0, gameOverSeen: 0,
-  chaosDisconnects: 0, reconnected: 0 };
+  chaosDisconnects: 0, reconnected: 0, inGame: 0 };
 const failures = {};
 const joinLatencies = [];
+const enterLatencies = []; // from asking for the game's state to having it
 const answerLatencies = [];
+const received = { bytes: 0 }; // everything the bots received, as JSON text
 const sockets = [];
 const standingsSeen = []; // final standings each bot received in game_over
 let chaosResult = null;
@@ -80,16 +83,18 @@ function spawnBot(id, pin, { play }) {
     const nickname = `Bot_${RUN_ID}_${id}`;
     const socket = io(`${TARGET}/game`, SOCKET_OPTIONS);
     sockets.push(socket);
-    let settled = false, registered = false, gameOver = false, resuming = false, pinData = null, t0 = 0;
+    let settled = false, registered = false, gameOver = false, resuming = false, handingOver = false, inGame = false, pinData = null, t0 = 0, rejoinedAt = 0;
     const answered = new Set(); // question indexes this bot has an accepted or in-flight answer for
     const settle = outcome => { if (!settled) { settled = true; clearTimeout(timer); resolve(outcome); } };
     const timer = setTimeout(() => { fail('join timeout'); progress(); settle('timeout'); socket.disconnect(); }, JOIN_TIMEOUT_MS);
 
+    socket.onAny((event, data) => { received.bytes += event.length + (data === undefined ? 0 : JSON.stringify(data).length); });
     socket.on('connect', () => {
       stats.connected++; stats.live++; stats.peak = Math.max(stats.peak, stats.live);
       if (registered) {
         // A new connection after joining: resume the same player with the credential from player_registered.
-        stats.reconnected++;
+        if (handingOver) handingOver = false; else stats.reconnected++;
+        rejoinedAt = Date.now();
         socket.emit('rejoin_room', { playerId: pinData.playerId, pin, resumeToken: pinData.resumeToken });
       } else {
         t0 = Date.now();
@@ -102,7 +107,11 @@ function spawnBot(id, pin, { play }) {
       if (data.nickname !== nickname || registered) return;
       registered = true; pinData = data;
       stats.joined++; joinLatencies.push(Date.now() - t0);
-      progress(); settle('ok');
+      progress();
+      if (!play) { settle('ok'); return; }
+      // Like the app: the join page hands over to the game page, which connects anew and asks for the game's state.
+      handingOver = true;
+      socket.disconnect().connect();
     });
     socket.on('error', message => {
       if (!registered) { fail(`join error: ${message}`); progress(); settle('error'); }
@@ -111,7 +120,7 @@ function spawnBot(id, pin, { play }) {
     socket.on('disconnect', () => {
       stats.live--;
       resuming = true;
-      if (registered && !gameOver && !socket.__closing) {
+      if (registered && !gameOver && !handingOver && !socket.__closing) {
         if (CHAOS_CMD) stats.chaosDisconnects++; else stats.unexpectedDisconnects++;
       }
       progress();
@@ -143,12 +152,13 @@ function spawnBot(id, pin, { play }) {
       // After a reconnect the question_start may have been missed: answer from the resumed snapshot.
       socket.on('reconciled', snapshot => {
         resuming = false;
+        if (!inGame) { inGame = true; stats.inGame++; enterLatencies.push(Date.now() - rejoinedAt); settle('ok'); }
         if (snapshot.phase === 'question' && snapshot.question && snapshot.myAnswer === null) answerInTime(snapshot.question.questionIndex);
       });
       socket.on('game_over', data => {
         if (gameOver) return;
         gameOver = true; stats.gameOverSeen++;
-        standingsSeen.push(data.finalLeaderboard);
+        standingsSeen.push({ nickname, ...data });
       });
     }
     socket.__pinData = () => pinData;
@@ -196,17 +206,18 @@ async function runLobby() {
   return { pin };
 }
 
-// Every bot that saw game_over must have seen the same final scores the server stored for the game.
+// What each bot saw at the end (the top rows, its own row and its rank) must equal what the server stored.
 function checkStandings(stored) {
   if (!stored) return { checked: false, match: false, reason: 'stored results unavailable' };
-  const storedScores = new Map(stored.players.map(player => [player.nickname, player.score]));
+  const storedPlayers = new Map(stored.players.map(player => [player.nickname, player]));
   let mismatched = 0;
-  for (const leaderboard of standingsSeen) {
-    const same = leaderboard.length === storedScores.size &&
-      leaderboard.every(entry => storedScores.get(entry.nickname) === entry.score);
+  for (const { nickname, finalLeaderboard, you } of standingsSeen) {
+    const same = you?.players === storedPlayers.size && you.rank === storedPlayers.get(nickname)?.finalRank &&
+      finalLeaderboard.some(entry => entry.nickname === nickname) &&
+      finalLeaderboard.every(entry => storedPlayers.get(entry.nickname)?.score === entry.score);
     if (!same) mismatched++;
   }
-  return { checked: true, match: mismatched === 0, botsCompared: standingsSeen.length, mismatched, storedPlayers: storedScores.size };
+  return { checked: true, match: mismatched === 0, botsCompared: standingsSeen.length, mismatched, storedPlayers: storedPlayers.size };
 }
 
 async function runGame() {
@@ -269,8 +280,10 @@ async function main() {
     config: { target: TARGET, maxUsers: MAX_USERS, rampSecs: RAMP_SECS, holdSecs: HOLD_SECS, answerSpreadMs: ANSWER_SPREAD_MS },
     stats: { ...stats, successRate: Number(successRate.toFixed(2)), durationSecs: Number(((Date.now() - startedAt) / 1000).toFixed(1)) },
     failures,
+    receivedMB: Number((received.bytes / 1e6).toFixed(1)),
     latency: {
       join: { p50: percentile(joinLatencies, 50), p95: percentile(joinLatencies, 95), p99: percentile(joinLatencies, 99) },
+      enterGame: { p50: percentile(enterLatencies, 50), p95: percentile(enterLatencies, 95), p99: percentile(enterLatencies, 99) },
       answer: { p50: percentile(answerLatencies, 50), p95: percentile(answerLatencies, 95), p99: percentile(answerLatencies, 99) },
     },
     detail: { ...detail, ...(chaosResult ? { chaos: chaosResult } : {}) },
@@ -280,6 +293,7 @@ async function main() {
   if (successRate < MIN_SUCCESS_RATE) violations.push(`join success ${successRate.toFixed(1)}% < ${MIN_SUCCESS_RATE}%`);
   if (result.latency.join.p95 > MAX_P95_MS) violations.push(`join p95 ${result.latency.join.p95}ms > ${MAX_P95_MS}ms`);
   if (stats.unexpectedDisconnects > 0) violations.push(`${stats.unexpectedDisconnects} unexpected disconnects`);
+  if (SCENARIO === 'game' && stats.inGame < stats.joined) violations.push(`only ${stats.inGame}/${stats.joined} joined bots got into the game`);
   if (SCENARIO === 'game' && stats.gameOverSeen < stats.joined) violations.push(`only ${stats.gameOverSeen}/${stats.joined} bots saw game_over`);
   if (SCENARIO === 'game' && CHAOS_CMD) {
     if (!chaosResult) violations.push('chaos command never ran');
@@ -295,7 +309,7 @@ async function main() {
   }
   result.violations = violations;
 
-  console.log('\n' + JSON.stringify({ stats: result.stats, failures, latency: result.latency }, null, 2));
+  console.log('\n' + JSON.stringify({ stats: result.stats, failures, receivedMB: result.receivedMB, latency: result.latency }, null, 2));
   const out = path.join(__dirname, 'last-run.json');
   fs.writeFileSync(out, JSON.stringify(result, null, 2));
   console.log(`\nResults written to ${path.relative(process.cwd(), out)}`);

@@ -25,7 +25,7 @@ const PlayerGamePage = () => {
     myNickname,
     myPlayerId,
     leaderboard,
-    finalLeaderboard,
+    myPlace,
     submitAnswer,
     mode, heist, haul, openChest, stealFrom,
     timeRemaining,
@@ -77,12 +77,11 @@ const PlayerGamePage = () => {
       />
     );
   } else if (phase === 'leaderboard') {
-    screen = <LeaderboardView leaderboard={leaderboard} myPlayerId={myPlayerId} teams={teams} myTeamIndex={myTeamIndex} haul={haul} />;
+    screen = <LeaderboardView leaderboard={leaderboard} myPlace={myPlace} myPlayerId={myPlayerId} teams={teams} myTeamIndex={myTeamIndex} haul={haul} />;
   } else if (phase === 'game_over') {
     screen = (
       <GameOverView
-        finalLeaderboard={finalLeaderboard}
-        myPlayerId={myPlayerId}
+        myRank={myPlace?.rank ?? null}
         myNickname={myNickname}
         myScore={myScore}
         teams={teams}

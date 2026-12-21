@@ -30,7 +30,7 @@ SCENARIO=game CHAOS_CMD="docker compose -f deploy/scale/docker-compose.yml kill 
   TARGET_URL=http://localhost:8080 HOST_TOKEN=<jwt> QUIZ_ID=1 MAX_USERS=40 node load-tests/load-test.js
 ```
 
-`CHAOS_CMD` is run once, when the host first sees `question_start`. `RECONNECT=1` turns on reconnecting bots without a chaos command. With either, bots and the host reconnect and resume their session (`rejoin_room`, `join_as_host`), and a bot answers again from the resumed snapshot if it missed the question. The run then also requires that `chaosDisconnects` equals `reconnected`, that every joined bot saw `game_over`, and that the final standings each bot saw equal the results stored by the server (`standingsMatch`, printed under `detail.standings`). Every game run, chaos or not, makes the standings comparison.
+`CHAOS_CMD` is run once, when the host first sees `question_start`. `RECONNECT=1` turns on reconnecting bots without a chaos command. With either, bots and the host reconnect and resume their session (`rejoin_room`, `join_as_host`), and a bot answers again from the resumed snapshot if it missed the question. The run then also requires that `chaosDisconnects` equals `reconnected`, that every joined bot saw `game_over`, and that what each bot saw at the end (the top five, its own score and its rank) equals the results stored by the server (`standingsMatch`, printed under `detail.standings`). Every game run, chaos or not, makes the standings comparison.
 
 ## What is counted
 
@@ -40,13 +40,14 @@ SCENARIO=game CHAOS_CMD="docker compose -f deploy/scale/docker-compose.yml kill 
 | `connected` | sockets that ever connected (cumulative) |
 | `live` / `peak` | sockets connected now / the most at once. `live` falls on disconnect |
 | `joined` | bots whose own join was acknowledged by the private `player_registered` event |
+| `inGame` | game scenario: joined bots that, like the app, then opened a new connection and received the game's state |
 | `failed` | join errors, connection errors, timeouts. Each failure is also listed by reason |
 | `unexpectedDisconnects` | registered bots that lost their socket before the run ended (outside chaos mode) |
 | `chaosDisconnects` / `reconnected` | chaos mode: connections lost after joining / sessions resumed. They must be equal |
 | `answersAccepted` / `answersSent` | game scenario: receipts with status `accepted` vs. answers sent |
 | `gameOverSeen` | game scenario: bots that received `game_over` |
 
-Bot nicknames include a per-run ID, so repeated runs against one lobby do not collide. The run fails when join success is below `MIN_SUCCESS_RATE`, join p95 exceeds `MAX_P95_MS`, any registered bot disconnects early, or (game scenario) a bot misses `game_over` or answers go unaccepted. The latest results are written to `last-run.json` (untracked).
+Bot nicknames include a per-run ID, so repeated runs against one lobby do not collide. The run fails when join success is below `MIN_SUCCESS_RATE`, join p95 exceeds `MAX_P95_MS`, any registered bot disconnects early, or (game scenario) a bot does not get into the game, misses `game_over`, or answers go unaccepted. The results also include `receivedMB`, the size of everything the bots received as JSON text, and `latency.enterGame`, the time from asking for the game's state to having it. The latest results are written to `last-run.json` (untracked).
 
 ## Verified runs
 

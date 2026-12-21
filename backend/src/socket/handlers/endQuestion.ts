@@ -1,5 +1,6 @@
 import pool from '../../db/pool';
 import { GameNamespace } from '../../types';
+import { announce } from '../../services/audience';
 import { startHeist } from '../../services/heist';
 import { readStandings, storeFinalRanks, teamsFor } from '../../services/standings';
 
@@ -46,5 +47,5 @@ export async function closeRound(sessionId: number, index: number) {
 
 export async function endQuestion(namespace: GameNamespace, pin: string, sessionId: number, index: number) {
   const result = await closeRound(sessionId, index);
-  if (result) namespace.to(pin).emit('question_end', { questionIndex: index, ...result });
+  if (result) announce(namespace, pin, 'question_end', { questionIndex: index, ...result });
 }
